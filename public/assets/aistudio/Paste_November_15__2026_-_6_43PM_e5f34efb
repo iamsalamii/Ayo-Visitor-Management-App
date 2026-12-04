@@ -1,0 +1,2283 @@
+# CAHIER DES CHARGES FONCTIONNEL & TECHNIQUE
+# VISITOR MANAGEMENT PLATFORM
+### Frontend Enterprise — Spécification complète
+
+**Version :** 1.0  
+**Date :** 15 novembre 2026  
+**Périmètre :** Frontend exclusivement  
+**Positionnement :** Enterprise SaaS  
+**Expériences :** Back-office Web + Visitor Kiosk  
+**Thèmes :** Light Mode + Dark Mode  
+**Niveau de couverture :** Complet  
+**Statut :** Spécification de référence
+
+---
+
+# 1. VISION ET OBJECTIFS DU PRODUIT
+
+## 1.1. Vision
+
+Concevoir une plateforme professionnelle de gestion des visiteurs permettant aux organisations de centraliser, contrôler, suivre et analyser les flux de visiteurs dans leurs différentes implantations.
+
+La plateforme doit couvrir l'intégralité du cycle de vie d'une visite :
+
+1. Création d'une invitation.
+2. Préinscription du visiteur.
+3. Validation éventuelle de la visite.
+4. Arrivée sur le site.
+5. Identification et enregistrement.
+6. Attribution d'un badge.
+7. Notification de l'hôte.
+8. Suivi de la présence.
+9. Gestion des incidents éventuels.
+10. Départ du visiteur.
+11. Archivage et consultation de l'historique.
+
+Le produit doit être pensé pour des entreprises possédant plusieurs sites, bâtiments, départements et catégories d'utilisateurs.
+
+## 1.2. Objectifs
+
+- Remplacer les registres papier.
+- Réduire le temps d'enregistrement à la réception.
+- Améliorer la visibilité des personnes présentes.
+- Structurer les processus d'invitation et d'approbation.
+- Faciliter le travail des équipes de réception et de sécurité.
+- Améliorer la traçabilité des visites.
+- Centraliser la gestion des sites.
+- Fournir des statistiques exploitables.
+- Standardiser les procédures d'accueil.
+- Offrir une expérience adaptée aux visiteurs internationaux.
+
+## 1.3. Principes fondamentaux
+
+Le logiciel doit respecter les principes suivants :
+
+**Configuration avant personnalisation :** les types de visiteurs, statuts, motifs, règles, départements, zones, langues et autres référentiels doivent être configurables.
+
+**Multi-tenant conceptuel :** l'architecture doit anticiper plusieurs organisations indépendantes, sans implémenter de backend ni prétendre assurer une isolation réelle des données.
+
+**Multi-site natif :** un utilisateur peut travailler sur un site précis ou disposer d'une vue consolidée selon ses permissions.
+
+**Expérience différenciée :** le back-office et le kiosk doivent avoir des parcours, des composants et des densités d'information adaptés à leurs utilisateurs.
+
+**Source de vérité unique :** les différentes pages doivent exploiter les mêmes données et règles simulées.
+
+---
+
+# 2. PÉRIMÈTRE ET LIMITES
+
+## 2.1. Inclus
+
+- Application administrative complète.
+- Dashboard analytique.
+- Gestion des visiteurs.
+- Gestion des visites.
+- Préinscriptions.
+- Invitations.
+- Check-in et check-out.
+- Gestion des visiteurs présents.
+- Gestion des employés et des hôtes.
+- Gestion des badges.
+- Gestion multisite.
+- Gestion des bâtiments et zones.
+- Gestion des accès simulés.
+- Gestion des incidents.
+- Notifications.
+- Rapports et statistiques.
+- Utilisateurs et permissions simulées.
+- Paramétrage de l'entreprise.
+- Centre de préférences.
+- Interface kiosk autonome.
+- Interface de confirmation des invitations.
+- Génération locale de QR Codes.
+- Prévisualisation et impression des badges.
+- Exports CSV.
+- Persistance locale de démonstration.
+- Responsive design.
+- Light Mode et Dark Mode.
+- Tests frontend et audit qualité.
+
+## 2.2. Exclus
+
+Aucun développement backend ne doit être réalisé.
+
+Sont donc exclus :
+
+- API métier réelle.
+- Base de données serveur.
+- Authentification sécurisée réelle.
+- Envoi réel d'e-mails et SMS.
+- Notifications push serveur.
+- Intégration réelle avec des lecteurs de badges.
+- Contrôle physique des portes.
+- Reconnaissance faciale.
+- Vérification officielle des documents d'identité.
+- Synchronisation multi-appareils.
+- Synchronisation serveur hors ligne.
+- Intégration réelle aux systèmes RH ou Active Directory.
+- Stockage sécurisé de documents personnels sur un serveur.
+
+Les interfaces correspondantes peuvent être préparées visuellement, mais toute fonctionnalité simulée doit être identifiée comme telle.
+
+## 2.3. Règle de transparence
+
+L'application ne doit jamais présenter une action simulée comme une opération réelle.
+
+Exemples :
+
+- « Invitation préparée » plutôt que « E-mail envoyé ».
+- « QR Code de démonstration » plutôt que « Accès sécurisé activé ».
+- « Validation simulée » plutôt que « Contrôle d'identité effectué ».
+- « Données locales » lorsque la persistance utilisée est locale.
+
+---
+
+# 3. UTILISATEURS, RÔLES ET PERMISSIONS
+
+## 3.1. Rôles de référence
+
+### Super Administrator
+Administration globale de démonstration.
+
+Permissions :
+- Accès aux paramètres globaux.
+- Gestion des organisations de démonstration.
+- Gestion des utilisateurs.
+- Gestion des rôles.
+- Configuration des modules.
+- Accès aux différents sites.
+- Consultation des journaux.
+- Configuration des référentiels.
+
+### Organization Administrator
+Administration d'une organisation.
+
+Permissions :
+- Configuration de l'entreprise.
+- Gestion des utilisateurs.
+- Gestion des départements.
+- Gestion des sites.
+- Configuration des visiteurs.
+- Gestion des politiques de visite.
+- Consultation des statistiques.
+- Gestion des permissions déléguées.
+
+### Site Manager
+Gestion d'un ou plusieurs sites autorisés.
+
+Permissions :
+- Configuration du site.
+- Gestion des bâtiments et zones.
+- Consultation des visiteurs.
+- Gestion des réceptionnistes.
+- Gestion des badges du site.
+- Consultation des incidents.
+- Rapports locaux.
+
+### Receptionist
+Gestion quotidienne de la réception.
+
+Permissions :
+- Enregistrement des visiteurs.
+- Recherche des visiteurs.
+- Création des visites.
+- Check-in.
+- Check-out.
+- Attribution des badges.
+- Consultation des visiteurs présents.
+- Consultation des invitations.
+- Signalement d'incidents.
+
+### Security Officer
+Gestion opérationnelle de la sécurité.
+
+Permissions :
+- Consultation des visiteurs présents.
+- Consultation des autorisations.
+- Consultation des restrictions.
+- Gestion des incidents.
+- Consultation des journaux d'accès.
+- Signalement d'anomalies.
+- Consultation des badges.
+
+### Employee / Host
+Employé recevant des visiteurs.
+
+Permissions :
+- Création d'invitations.
+- Consultation de ses invitations.
+- Modification de ses invitations autorisées.
+- Annulation de ses invitations.
+- Consultation des visiteurs attendus.
+- Approbation des demandes qui lui sont assignées.
+- Consultation de l'historique de ses visites.
+
+### Facility Manager
+Gestion des infrastructures.
+
+Permissions :
+- Consultation des sites.
+- Gestion des bâtiments.
+- Gestion des étages.
+- Gestion des zones.
+- Consultation des capacités et ressources.
+- Gestion des espaces de réception.
+
+### Auditor / Read Only
+Consultation sans modification.
+
+Permissions :
+- Consultation des données autorisées.
+- Consultation des rapports.
+- Consultation des historiques.
+- Export selon les autorisations.
+
+## 3.2. Gestion des permissions
+
+Créer un système de permissions déclaratif.
+
+Exemples de permissions :
+
+- visitors.view
+- visitors.create
+- visitors.update
+- visitors.archive
+- visits.view
+- visits.create
+- visits.approve
+- visits.reject
+- visits.checkin
+- visits.checkout
+- invitations.create
+- invitations.cancel
+- badges.assign
+- badges.manage
+- sites.view
+- sites.manage
+- security.view
+- incidents.manage
+- reports.view
+- reports.export
+- users.manage
+- roles.manage
+- settings.manage
+
+Ne pas disperser des conditions de rôle directement dans chaque composant.
+
+Centraliser les permissions dans un service et des composants de protection réutilisables.
+
+Prévoir :
+- Masquage des actions non autorisées.
+- Routes protégées.
+- Messages d'accès refusé.
+- Gestion des permissions manquantes.
+- Rôles configurables.
+- Matrice rôle/permission.
+- Permissions par site lorsque pertinent.
+
+Ces mécanismes constituent une simulation frontend, pas une sécurité serveur.
+
+---
+
+# 4. ARCHITECTURE DE NAVIGATION
+
+## 4.1. Navigation principale
+
+### Overview
+- Dashboard.
+- Activity Overview.
+
+### Visitor Management
+- All Visitors.
+- Register Visitor.
+- Visitor Categories.
+- Blacklist / Restricted Visitors.
+
+### Visit Management
+- All Visits.
+- Upcoming Visits.
+- Pending Approvals.
+- Active Visits.
+- Completed Visits.
+- Cancelled Visits.
+
+### Invitations
+- All Invitations.
+- Create Invitation.
+- Invitation Templates.
+
+### Reception
+- Check-in.
+- Check-out.
+- Live Visitors.
+- Reception Queue.
+
+### People
+- Employees.
+- Hosts.
+- Departments.
+- Contractors.
+
+### Badge Management
+- Badge Inventory.
+- Badge Assignment.
+- Badge Templates.
+- Lost / Damaged Badges.
+
+### Locations
+- Sites.
+- Buildings.
+- Floors.
+- Zones.
+- Reception Desks.
+
+### Security
+- Access Overview.
+- Access Restrictions.
+- Incidents.
+- Activity Logs.
+- Emergency Roll Call.
+
+### Analytics
+- Overview.
+- Visitor Analytics.
+- Site Analytics.
+- Host Analytics.
+- Visit Duration.
+- Security Reports.
+
+### Notifications
+- Notification Center.
+- Notification Preferences.
+
+### Administration
+- Users.
+- Roles & Permissions.
+- Organization Settings.
+- Visitor Configuration.
+- Workflow Configuration.
+- Localization.
+- Privacy & Retention.
+- System Preferences.
+
+## 4.2. Navigation contextuelle
+
+La sidebar doit permettre :
+
+- Réduction et extension.
+- Affichage du nom de la section active.
+- Regroupement des modules.
+- Indicateurs de notifications pertinents.
+- Navigation responsive.
+- Persistance de l'état ouvert/fermé.
+
+Un sélecteur de site doit être accessible dans le header.
+
+Les options disponibles doivent dépendre des sites autorisés pour l'utilisateur simulé.
+
+## 4.3. Header global
+
+Éléments :
+
+- Breadcrumbs.
+- Sélecteur de site.
+- Recherche globale.
+- Centre de notifications.
+- Sélecteur de thème.
+- Langue.
+- Profil utilisateur.
+- Menu de session.
+
+Le header doit rester cohérent sur toutes les pages du back-office.
+
+---
+
+# 5. SPÉCIFICATIONS FONCTIONNELLES DES MODULES
+
+# 5.1. DASHBOARD
+
+Route : `/app/dashboard`
+
+Objectif : fournir une vision immédiate des opérations.
+
+### Indicateurs
+
+- Total visiteurs aujourd'hui.
+- Visiteurs actuellement présents.
+- Visites attendues.
+- Enregistrements en attente.
+- Approbations en attente.
+- Visites terminées.
+- Visites annulées.
+- Alertes de sécurité.
+- Badges non restitués.
+
+### Visualisations
+
+1. Évolution des visiteurs sur 7, 30 et 90 jours.
+2. Répartition par type de visiteur.
+3. Répartition par site.
+4. Répartition par motif de visite.
+5. Durée moyenne des visites.
+6. Heures d'affluence.
+7. Activité des hôtes.
+
+### Widgets opérationnels
+
+- Arrivées imminentes.
+- Derniers check-in.
+- Derniers check-out.
+- Approbations en attente.
+- Visiteurs présents.
+- Alertes récentes.
+- Activités de la réception.
+
+### Interactions
+
+- Les KPI sont cliquables et ouvrent la liste correspondante avec les filtres appropriés.
+- Les graphiques réagissent aux filtres.
+- Les dates influencent toutes les données concernées.
+- Le sélecteur de site modifie les statistiques.
+- Les widgets peuvent être organisés si cette préférence est activée.
+
+Ne jamais créer des chiffres indépendants des données.
+
+---
+
+# 5.2. VISITORS
+
+Routes :
+- `/app/visitors`
+- `/app/visitors/new`
+- `/app/visitors/:id`
+- `/app/visitors/:id/edit`
+
+### Liste des visiteurs
+
+Colonnes :
+- Identifiant.
+- Nom complet.
+- Organisation.
+- E-mail.
+- Téléphone.
+- Type de visiteur.
+- Nombre de visites.
+- Dernière visite.
+- Statut.
+- Actions.
+
+### Fonctions
+
+- Recherche globale.
+- Filtrage.
+- Tri.
+- Pagination.
+- Sélection multiple.
+- Export CSV.
+- Création.
+- Modification.
+- Consultation détaillée.
+- Archivage.
+- Historique.
+
+### Profil visiteur
+
+Sections :
+
+1. Informations personnelles.
+2. Informations professionnelles.
+3. Coordonnées.
+4. Informations complémentaires.
+5. Historique des visites.
+6. Invitations.
+7. Badges associés.
+8. Documents référencés, si autorisés.
+9. Notes internes.
+10. Journal des modifications simulé.
+
+### Formulaire de création
+
+Étape 1 : identité.
+- Prénom.
+- Nom.
+- Photo facultative.
+- Type de document et référence facultative.
+
+Étape 2 : contact.
+- E-mail.
+- Téléphone.
+- Indicatif pays.
+- Organisation.
+- Fonction.
+
+Étape 3 : visite.
+- Motif.
+- Hôte.
+- Site.
+- Date.
+- Heure.
+- Durée prévue.
+
+Étape 4 : conformité.
+- Acceptation des conditions.
+- Consignes de sécurité.
+- Consentements applicables.
+- Vérification des champs requis.
+
+Étape 5 : récapitulatif.
+- Vérification.
+- Modification des données.
+- Confirmation.
+
+Les champs et leur caractère obligatoire doivent pouvoir être configurés dans l'administration.
+
+---
+
+# 5.3. VISITS
+
+Routes :
+- `/app/visits`
+- `/app/visits/:id`
+- `/app/visits/upcoming`
+- `/app/visits/active`
+- `/app/visits/completed`
+- `/app/visits/pending`
+
+### Données d'une visite
+
+- Identifiant unique.
+- Visiteur.
+- Hôte.
+- Organisation.
+- Site.
+- Bâtiment.
+- Zone autorisée.
+- Motif.
+- Date prévue.
+- Heure prévue.
+- Heure réelle d'arrivée.
+- Heure réelle de départ.
+- Durée prévue.
+- Durée réelle.
+- Statut.
+- Badge.
+- Commentaires.
+
+### Règles
+
+- Une visite doit être associée à un visiteur.
+- Une visite doit être associée à un site.
+- Un hôte doit être sélectionné lorsque le workflow l'exige.
+- Une visite ne peut pas être clôturée avant son check-in.
+- Un départ doit être postérieur à l'arrivée.
+- Une visite terminée ne peut pas redevenir active sans action explicite de correction.
+- Les visites annulées ne doivent pas être supprimées silencieusement.
+- Les changements importants doivent être tracés dans le journal simulé.
+
+---
+
+# 5.4. INVITATIONS
+
+Routes :
+- `/app/invitations`
+- `/app/invitations/new`
+- `/app/invitations/:id`
+
+### Création
+
+- Choisir un visiteur existant ou en créer un.
+- Choisir un hôte.
+- Sélectionner le site.
+- Sélectionner le bâtiment.
+- Définir la date.
+- Définir l'heure.
+- Définir la durée.
+- Sélectionner le motif.
+- Définir les zones autorisées.
+- Ajouter des instructions.
+- Définir les exigences de conformité.
+- Prévisualiser l'invitation.
+
+### Actions
+
+- Créer.
+- Modifier.
+- Dupliquer.
+- Annuler.
+- Approuver.
+- Refuser.
+- Préparer une confirmation.
+- Générer un QR Code de démonstration.
+- Consulter l'historique.
+
+### Cycle de vie
+
+Draft → Pending Approval → Approved → Prepared → Checked-in → Checked-out.
+
+Autres états possibles :
+- Rejected.
+- Cancelled.
+- Expired.
+- No-show.
+
+Ne pas forcer toutes les invitations à passer par les mêmes étapes.
+
+Le workflow doit pouvoir être configuré selon le type de visite, le site et les règles de l'entreprise.
+
+---
+
+# 5.5. APPROVAL WORKFLOW
+
+Route : `/app/approvals`
+
+### Fonctionnement
+
+Lorsqu'une visite nécessite une approbation :
+
+1. Une demande est créée.
+2. Elle apparaît dans la liste des demandes.
+3. L'approbateur consulte les détails.
+4. Il peut approuver ou refuser.
+5. Le motif du refus peut être demandé.
+6. Le statut est actualisé.
+7. Une notification locale est créée.
+8. L'historique est conservé.
+
+### Interface
+
+- Vue liste.
+- Vue détail.
+- Filtres par approbateur.
+- Filtres par site.
+- Filtres par statut.
+- Historique des décisions.
+- Motifs de refus.
+
+### Règles
+
+- Un utilisateur ne peut traiter que les demandes autorisées.
+- Une demande déjà traitée ne doit pas être approuvée une seconde fois.
+- Les décisions doivent être historisées.
+- Les approbations peuvent être configurées comme obligatoires ou facultatives.
+
+---
+
+# 5.6. CHECK-IN
+
+Route : `/app/reception/check-in`
+
+Interface opérationnelle dédiée aux réceptionnistes.
+
+### Vue principale
+
+- Recherche rapide.
+- Scan QR Code simulé.
+- Visiteurs attendus.
+- Visiteurs spontanés.
+- Derniers enregistrements.
+- Arrivées imminentes.
+- Approbations en attente.
+
+### Parcours préinscrit
+
+1. Recherche ou scan.
+2. Identification de l'invitation.
+3. Vérification du statut.
+4. Vérification du site.
+5. Vérification de l'hôte.
+6. Confirmation des informations.
+7. Attribution du badge.
+8. Validation.
+9. Mise à jour de la présence.
+10. Affichage d'un récapitulatif.
+
+### Parcours spontané
+
+1. Créer ou rechercher le visiteur.
+2. Identifier le motif.
+3. Choisir l'hôte.
+4. Définir la visite.
+5. Vérifier les exigences.
+6. Demander une approbation si nécessaire.
+7. Attribuer un badge si autorisé.
+8. Finaliser le check-in.
+
+### Cas particuliers
+
+- Invitation expirée.
+- Invitation annulée.
+- Visiteur déjà présent.
+- Arrivée anticipée.
+- Retard.
+- Site incorrect.
+- Hôte indisponible.
+- Visiteur restreint.
+- Aucun badge disponible.
+- Approbation en attente.
+
+Chaque cas doit produire un état explicite et une action adaptée.
+
+---
+
+# 5.7. CHECK-OUT
+
+Route : `/app/reception/check-out`
+
+### Vue
+
+- Liste des visiteurs présents.
+- Recherche.
+- Filtre par site.
+- Filtre par durée.
+- Visites dépassant la durée prévue.
+- Badges attribués.
+
+### Action de départ
+
+1. Sélectionner le visiteur.
+2. Afficher son profil de visite.
+3. Vérifier le badge.
+4. Confirmer le départ.
+5. Enregistrer l'heure.
+6. Calculer la durée réelle.
+7. Libérer le badge s'il est restitué.
+8. Mettre à jour le statut.
+9. Actualiser les statistiques.
+10. Afficher une confirmation.
+
+### Cas particuliers
+
+- Badge non restitué.
+- Badge perdu.
+- Départ sans restitution.
+- Visite dépassant la durée.
+- Départ enregistré par erreur.
+
+Prévoir une procédure de correction avec journalisation.
+
+---
+
+# 5.8. LIVE VISITORS
+
+Route : `/app/reception/live-visitors`
+
+### Présentation
+
+Tableau opérationnel actualisé depuis les données locales.
+
+Colonnes :
+- Visiteur.
+- Organisation.
+- Hôte.
+- Site.
+- Zone.
+- Arrivée.
+- Durée de présence.
+- Badge.
+- Statut.
+
+### Fonctions
+
+- Recherche.
+- Filtres.
+- Tri.
+- Consultation du profil.
+- Contact simulé de l'hôte.
+- Prolongation.
+- Check-out.
+- Signalement.
+- Consultation de l'historique.
+
+La durée doit être calculée à partir de l'heure d'arrivée et de l'heure actuelle simulée ou réelle selon la stratégie de démonstration.
+
+---
+
+# 5.9. HOSTS & EMPLOYEES
+
+Routes :
+- `/app/people/employees`
+- `/app/people/hosts`
+- `/app/people/departments`
+
+### Employé
+
+- Identifiant.
+- Nom.
+- E-mail professionnel.
+- Téléphone professionnel.
+- Département.
+- Fonction.
+- Site.
+- Statut.
+- Disponibilité déclarée.
+
+### Hôte
+
+- Informations de l'employé.
+- Visites attendues.
+- Visiteurs présents.
+- Invitations créées.
+- Historique.
+- Préférences de notification.
+
+### Actions
+
+- Consulter.
+- Ajouter.
+- Modifier.
+- Désactiver.
+- Réaffecter un département.
+- Modifier un site.
+- Consulter l'activité.
+
+---
+
+# 5.10. BADGE MANAGEMENT
+
+Routes :
+- `/app/badges`
+- `/app/badges/inventory`
+- `/app/badges/templates`
+
+### Inventaire
+
+- Numéro.
+- Nom du modèle.
+- Type.
+- Site.
+- État.
+- Visiteur associé.
+- Date d'attribution.
+- Date de restitution.
+
+### États
+
+- Available.
+- Assigned.
+- Lost.
+- Damaged.
+- Disabled.
+- Under Maintenance.
+
+### Fonctionnalités
+
+- Créer un badge.
+- Modifier un badge.
+- Attribuer.
+- Restituer.
+- Signaler une perte.
+- Désactiver.
+- Consulter l'historique.
+- Gérer les modèles.
+
+### Modèles
+
+Prévoir des modèles configurables :
+
+- Visiteur standard.
+- Prestataire.
+- VIP.
+- Visiteur temporaire.
+- Visiteur événementiel.
+
+Les modèles doivent permettre de configurer les informations affichées, le logo, les couleurs, le format et les zones d'impression.
+
+### Impression
+
+- Aperçu avant impression.
+- Format adapté à l'impression.
+- CSS print dédié.
+- Masquage de la navigation.
+- Gestion des marges.
+- QR Code de démonstration.
+
+---
+
+# 5.11. SITE MANAGEMENT
+
+Routes :
+- `/app/locations/sites`
+- `/app/locations/buildings`
+- `/app/locations/floors`
+- `/app/locations/zones`
+
+### Site
+
+- Nom.
+- Code.
+- Adresse.
+- Ville.
+- Pays.
+- Fuseau horaire.
+- Langue par défaut.
+- Devise d'affichage si nécessaire.
+- Horaires.
+- Réception principale.
+- Statut.
+
+### Bâtiment
+
+- Nom.
+- Site parent.
+- Code.
+- Adresse interne.
+- Nombre d'étages.
+- Zones.
+
+### Étage
+
+- Nom.
+- Code.
+- Bâtiment parent.
+
+### Zone
+
+- Nom.
+- Code.
+- Étage.
+- Niveau d'accès.
+- Catégories de visiteurs autorisées.
+- Règles spécifiques.
+
+### Règles
+
+- Un bâtiment appartient à un site.
+- Un étage appartient à un bâtiment.
+- Une zone appartient à un étage.
+- Les références invalides doivent être refusées.
+- Les suppressions doivent tenir compte des relations existantes.
+- Les données utilisées par des visites ne doivent pas disparaître silencieusement.
+
+---
+
+# 5.12. SECURITY & ACCESS MANAGEMENT
+
+Routes :
+- `/app/security/overview`
+- `/app/security/restrictions`
+- `/app/security/incidents`
+- `/app/security/logs`
+- `/app/security/roll-call`
+
+### Vue sécurité
+
+- Nombre de visiteurs présents.
+- Alertes.
+- Visiteurs restreints.
+- Incidents ouverts.
+- Visites hors délai.
+- Badges non restitués.
+
+### Restrictions
+
+- Nom.
+- Référence visiteur.
+- Motif.
+- Date de début.
+- Date de fin.
+- Portée.
+- Statut.
+- Auteur de la restriction.
+
+Les restrictions doivent être simulées et configurables.
+
+### Incidents
+
+Catégories :
+- Accès refusé.
+- Badge perdu.
+- Badge non restitué.
+- Visiteur non autorisé.
+- Comportement signalé.
+- Urgence.
+- Autre.
+
+Informations :
+- Identifiant.
+- Catégorie.
+- Gravité.
+- Site.
+- Zone.
+- Visiteur associé.
+- Description.
+- Date.
+- Déclarant.
+- Responsable.
+- Statut.
+- Historique.
+
+### États
+
+- Open.
+- Under Review.
+- In Progress.
+- Resolved.
+- Closed.
+
+### Emergency Roll Call
+
+Prévoir une vue de démonstration permettant d'afficher les personnes actuellement présentes par site, avec un récapitulatif de leur statut de présence.
+
+Ne pas présenter cette simulation comme un système de sécurité incendie ou d'évacuation certifié.
+
+---
+
+# 5.13. REPORTS & ANALYTICS
+
+Routes :
+- `/app/analytics`
+- `/app/analytics/visitors`
+- `/app/analytics/sites`
+- `/app/analytics/hosts`
+- `/app/analytics/duration`
+- `/app/analytics/security`
+
+### Indicateurs
+
+- Total visiteurs.
+- Visiteurs uniques.
+- Visites répétées.
+- Durée moyenne.
+- Nombre de check-in.
+- Nombre de check-out.
+- Retards.
+- Annulations.
+- Refus.
+- Répartition par site.
+- Répartition par hôte.
+- Répartition par motif.
+- Répartition par catégorie.
+
+### Filtres
+
+- Période.
+- Site.
+- Département.
+- Type de visiteur.
+- Motif.
+- Hôte.
+- Statut.
+
+### Export
+
+- CSV.
+- Impression.
+- Vue imprimable des rapports.
+
+Les graphiques doivent être calculés depuis les mêmes données que les listes opérationnelles.
+
+---
+
+# 5.14. NOTIFICATIONS
+
+Route : `/app/notifications`
+
+### Catégories
+
+- Invitations.
+- Approbations.
+- Arrivées.
+- Départs.
+- Sécurité.
+- Badges.
+- Administration.
+- Système.
+
+### Fonctionnalités
+
+- Lire.
+- Marquer comme non lu.
+- Tout marquer comme lu.
+- Filtrer.
+- Consulter la source.
+- Ouvrir la page correspondante.
+- Configurer les préférences.
+
+Les notifications doivent être générées par les actions simulées pertinentes.
+
+Ne pas afficher des notifications aléatoires déconnectées des opérations.
+
+---
+
+# 5.15. ADMINISTRATION & SETTINGS
+
+Routes :
+- `/app/settings/company`
+- `/app/settings/users`
+- `/app/settings/roles`
+- `/app/settings/visitor-types`
+- `/app/settings/visit-purposes`
+- `/app/settings/statuses`
+- `/app/settings/workflows`
+- `/app/settings/badges`
+- `/app/settings/localization`
+- `/app/settings/privacy`
+- `/app/settings/preferences`
+
+### Company Profile
+
+- Nom.
+- Logo.
+- Adresse.
+- Pays.
+- Coordonnées.
+- Langue par défaut.
+- Fuseau horaire.
+- Format de date.
+- Informations de contact.
+
+### Visitor Types
+
+Exemples initiaux :
+- Client.
+- Partenaire.
+- Fournisseur.
+- Prestataire.
+- Candidat.
+- Consultant.
+- Invité.
+- Autre.
+
+Les catégories sont configurables.
+
+### Visit Purposes
+
+Exemples :
+- Réunion.
+- Entretien.
+- Livraison.
+- Maintenance.
+- Audit.
+- Formation.
+- Visite commerciale.
+- Intervention technique.
+
+Les motifs sont configurables.
+
+### Status Configuration
+
+Les statuts doivent disposer de :
+- Identifiant stable.
+- Libellé.
+- Description.
+- Couleur.
+- Ordre.
+- État actif/inactif.
+- Transitions autorisées.
+
+Ne pas permettre de modifier librement les identifiants techniques des états déjà utilisés.
+
+### Workflow Configuration
+
+Possibilité de définir :
+- Approbation obligatoire.
+- Approbation par l'hôte.
+- Approbation par un responsable.
+- Enregistrement spontané autorisé.
+- Délai de validité d'une invitation.
+- Durée maximale d'une visite.
+- Exigence de badge.
+- Exigence de signature.
+- Zones autorisées.
+- Règles particulières par site.
+
+### Privacy
+
+- Durée de conservation de démonstration.
+- Informations visibles.
+- Consentements.
+- Masquage des données.
+- Politique de confidentialité.
+- Préférences de collecte.
+
+Les paramètres sont illustratifs et ne constituent pas une conformité réglementaire garantie.
+
+---
+
+# 6. VISITOR KIOSK
+
+Le kiosk est une application frontend distincte du back-office, même si les deux partagent les mêmes règles et données de démonstration.
+
+Routes :
+- `/kiosk`
+- `/kiosk/language`
+- `/kiosk/identify`
+- `/kiosk/invitation`
+- `/kiosk/registration`
+- `/kiosk/host`
+- `/kiosk/purpose`
+- `/kiosk/compliance`
+- `/kiosk/confirmation`
+
+## 6.1. Écran d'accueil
+
+- Logo de l'entreprise.
+- Nom du site.
+- Heure.
+- Sélecteur de langue.
+- Bouton « J'ai une invitation ».
+- Bouton « Je suis un nouveau visiteur ».
+- Bouton « Rendez-vous avec un employé ».
+- Bouton d'assistance.
+
+## 6.2. Parcours invitation
+
+1. Saisir le code d'invitation ou utiliser le QR Code simulé.
+2. Afficher les informations pertinentes.
+3. Confirmer l'identité déclarée.
+4. Afficher les consignes.
+5. Accepter les conditions requises.
+6. Afficher le résultat.
+7. Afficher la confirmation ou demander une intervention humaine.
+
+## 6.3. Parcours nouveau visiteur
+
+1. Choisir la langue.
+2. Saisir les informations personnelles.
+3. Sélectionner l'entreprise.
+4. Sélectionner l'hôte.
+5. Sélectionner le motif.
+6. Confirmer les informations.
+7. Accepter les conditions.
+8. Envoyer la demande simulée.
+9. Afficher le statut.
+
+## 6.4. Principes UX
+
+- Très grands boutons.
+- Texte lisible à distance.
+- Contrastes suffisants.
+- Navigation évidente.
+- Peu de champs par écran.
+- Clavier tactile adapté.
+- Aucun menu administratif.
+- Retour en arrière maîtrisé.
+- Réinitialisation après inactivité.
+- Retour automatique à l'accueil après confirmation.
+- Aucune exposition de données personnelles d'un autre visiteur.
+
+Le kiosk doit être testé sur tablette Android, en orientation portrait et paysage.
+
+---
+
+# 7. PARCOURS MÉTIER DE RÉFÉRENCE
+
+## Parcours A — Visiteur préinscrit
+
+1. Un employé crée une invitation.
+2. Le workflow détermine si une approbation est nécessaire.
+3. La demande est traitée.
+4. L'invitation passe à l'état approprié.
+5. Le visiteur arrive.
+6. Le réceptionniste recherche ou simule le scan.
+7. L'invitation est contrôlée.
+8. Les informations sont confirmées.
+9. Un badge disponible est attribué.
+10. Le check-in est enregistré.
+11. L'hôte reçoit une notification simulée.
+12. Le visiteur apparaît dans Live Visitors.
+13. Le départ est enregistré.
+14. Le badge est restitué.
+15. La visite est clôturée.
+
+## Parcours B — Visiteur spontané
+
+1. Le réceptionniste ouvre Check-in.
+2. Il recherche le visiteur.
+3. Il crée le profil si nécessaire.
+4. Il sélectionne le site et l'hôte.
+5. Il définit le motif.
+6. Le workflow détermine les validations nécessaires.
+7. L'hôte approuve ou refuse si requis.
+8. Le visiteur est enregistré.
+9. Le badge est attribué.
+10. La présence est affichée.
+
+## Parcours C — Refus d'accès
+
+1. Un visiteur se présente.
+2. Le système détecte une restriction simulée ou une invitation invalide.
+3. Le réceptionniste consulte le motif autorisé.
+4. Il peut demander une vérification supplémentaire.
+5. L'accès est refusé si les règles l'exigent.
+6. L'action est enregistrée.
+7. Un événement de sécurité est créé.
+8. L'incident est consultable par les personnes autorisées.
+
+## Parcours D — Visite dépassant la durée prévue
+
+1. Une visite devient en retard.
+2. Un indicateur apparaît.
+3. Une notification locale est générée.
+4. Le réceptionniste consulte la visite.
+5. Il peut contacter l'hôte ou demander une prolongation.
+6. Le départ ou la prolongation est enregistré.
+7. Les statistiques sont recalculées.
+
+## Parcours E — Kiosk
+
+Le visiteur suit un parcours autonome, mais les cas nécessitant une approbation ou une intervention humaine doivent être redirigés vers la réception.
+
+---
+
+# 8. RÈGLES MÉTIER ET COHÉRENCE DES DONNÉES
+
+Cette section est fondamentale.
+
+Le frontend doit simuler un véritable domaine métier et non juxtaposer des composants indépendants.
+
+## 8.1. Modèle de données
+
+Entités principales :
+
+- Organization
+- User
+- Role
+- Permission
+- Department
+- Employee
+- Visitor
+- VisitorType
+- Visit
+- Invitation
+- Approval
+- VisitPurpose
+- Site
+- Building
+- Floor
+- Zone
+- Badge
+- BadgeTemplate
+- Incident
+- Notification
+- ActivityLog
+- Workflow
+- AccessRule
+- CompanySettings
+
+## 8.2. Relations
+
+- Une organisation possède plusieurs sites.
+- Un site possède plusieurs bâtiments.
+- Un bâtiment possède plusieurs étages.
+- Un étage possède plusieurs zones.
+- Un département peut regrouper plusieurs employés.
+- Un employé peut être hôte.
+- Un visiteur peut avoir plusieurs visites.
+- Une visite appartient à un site.
+- Une visite référence un visiteur.
+- Une visite peut être liée à une invitation.
+- Une visite peut nécessiter plusieurs approbations.
+- Une visite peut être associée à un badge.
+- Une visite peut générer plusieurs événements.
+- Un incident peut être lié à une visite.
+- Une notification peut référencer une entité métier.
+
+## 8.3. Machine à états
+
+Créer des transitions explicites.
+
+### Visit
+
+Scheduled → Pending Approval → Approved → Checked-in → Checked-out.
+
+États alternatifs :
+- Rejected.
+- Cancelled.
+- Expired.
+- No-show.
+
+### Invitation
+
+Draft → Pending Approval → Approved → Prepared.
+
+États alternatifs :
+- Rejected.
+- Cancelled.
+- Expired.
+- Used.
+
+### Badge
+
+Available → Assigned → Available.
+
+États alternatifs :
+- Lost.
+- Damaged.
+- Disabled.
+- Under Maintenance.
+
+### Incident
+
+Open → Under Review → In Progress → Resolved → Closed.
+
+Toutes les transitions doivent être validées dans une couche métier centrale.
+
+## 8.4. Cohérence intermodules
+
+Exemple :
+
+Lorsqu'un visiteur effectue son check-in :
+
+- La visite devient active.
+- Le visiteur apparaît dans Live Visitors.
+- Le badge passe à Assigned.
+- Le dashboard est recalculé.
+- Une notification locale peut être créée.
+- L'activité est journalisée.
+- Le nombre de personnes présentes est actualisé.
+
+Lors du check-out :
+
+- La visite devient terminée.
+- La présence est supprimée de la vue Live Visitors.
+- Le badge est libéré uniquement s'il est restitué.
+- La durée réelle est calculée.
+- Le dashboard est recalculé.
+- L'historique est actualisé.
+
+Aucune page ne doit maintenir une copie indépendante et incohérente de ces données.
+
+---
+
+# 9. DESIGN SYSTEM & DIRECTION ARTISTIQUE
+
+## 9.1. Identité
+
+Positionnement : Enterprise SaaS Premium.
+
+Le design doit communiquer :
+- Confiance.
+- Professionnalisme.
+- Contrôle.
+- Clarté.
+- Modernité.
+- Efficacité.
+
+Éviter un style générique de dashboard généré automatiquement.
+
+## 9.2. Palette
+
+Définir des design tokens sémantiques.
+
+### Light Mode
+
+- Background : gris très clair neutre.
+- Surface : blanc.
+- Surface Secondary : gris clair.
+- Primary : navy profond.
+- Accent : bleu ou teal maîtrisé.
+- Text Primary : gris presque noir.
+- Text Secondary : gris ardoise.
+- Border : gris subtil.
+- Success : vert accessible.
+- Warning : ambre.
+- Danger : rouge.
+- Info : bleu.
+
+### Dark Mode
+
+Prévoir une palette spécifique :
+- Background : anthracite profond.
+- Surface : gris sombre.
+- Surface Elevated : gris légèrement plus clair.
+- Text Primary : blanc cassé.
+- Text Secondary : gris clair.
+- Border : gris sombre.
+- Accents adaptés au contraste.
+
+Ne pas simplement inverser les couleurs du Light Mode.
+
+## 9.3. Typographie
+
+Préférence :
+- Inter ou Geist.
+
+Hiérarchie :
+- Page Title.
+- Section Title.
+- Card Title.
+- Body.
+- Caption.
+- Labels.
+- Table Data.
+
+Les tailles doivent être cohérentes et lisibles.
+
+## 9.4. Composants communs
+
+Construire un design system comprenant :
+
+- Buttons.
+- Icon Buttons.
+- Inputs.
+- Selects.
+- Date Pickers.
+- Date Range Pickers.
+- Textareas.
+- Checkboxes.
+- Radio Groups.
+- Switches.
+- Tabs.
+- Dropdowns.
+- Tooltips.
+- Dialogs.
+- Drawers.
+- Popovers.
+- Toasts.
+- Alerts.
+- Status Indicators.
+- Data Tables.
+- Pagination.
+- Search.
+- Breadcrumbs.
+- Avatars.
+- Badges.
+- Cards.
+- Charts.
+- Empty States.
+- Loading States.
+- Error States.
+- Confirmation Dialogs.
+
+Les composants doivent être accessibles et personnalisables.
+
+Ne pas créer un composant géant qui gère tous les formulaires de toute l'application.
+
+## 9.5. Tables
+
+Les tables doivent supporter :
+- Recherche.
+- Tri.
+- Filtres.
+- Pagination.
+- Colonnes configurables lorsque pertinent.
+- Sélection multiple.
+- Actions contextuelles.
+- États vides.
+- Chargement.
+- Erreurs.
+- Responsive.
+
+Sur mobile, utiliser des présentations adaptées plutôt que réduire artificiellement toutes les colonnes.
+
+## 9.6. Motion Design
+
+Animations discrètes :
+- Transitions de navigation.
+- Ouverture des dialogues.
+- Apparition des menus.
+- Feedback des actions.
+- Mise à jour des états.
+- Transitions des vues.
+
+Éviter :
+- Animations permanentes.
+- Effets décoratifs excessifs.
+- Déplacements inutiles.
+- Loaders circulaires omniprésents.
+- Animations perturbant le kiosk.
+
+Respecter prefers-reduced-motion.
+
+---
+
+# 10. ARCHITECTURE TECHNIQUE FRONTEND
+
+## 10.1. Stack recommandée
+
+- React.
+- TypeScript strict.
+- Vite.
+- Tailwind CSS.
+- shadcn/ui personnalisé.
+- React Router.
+- Zustand.
+- TanStack Query uniquement si utile à l'architecture de données.
+- React Hook Form.
+- Zod.
+- Recharts.
+- Lucide React.
+- date-fns.
+- Une bibliothèque QR Code maintenue et adaptée à la génération locale.
+- Vitest.
+- React Testing Library.
+- Playwright.
+
+Ne pas ajouter une dépendance simplement parce qu'elle est populaire.
+
+Chaque bibliothèque doit répondre à un besoin identifié.
+
+## 10.2. Architecture modulaire
+
+Organisation proposée :
+
+src/
+  app/
+    providers/
+    router/
+    layouts/
+    guards/
+    configuration/
+
+  core/
+    domain/
+    permissions/
+    state/
+    storage/
+    errors/
+    events/
+    localization/
+
+  modules/
+    dashboard/
+    visitors/
+    visits/
+    invitations/
+    approvals/
+    reception/
+    live-visitors/
+    employees/
+    hosts/
+    badges/
+    locations/
+    security/
+    incidents/
+    analytics/
+    notifications/
+    administration/
+
+  shared/
+    components/
+    forms/
+    tables/
+    dialogs/
+    hooks/
+    utilities/
+    types/
+    constants/
+
+  kiosk/
+    layouts/
+    screens/
+    components/
+    workflows/
+
+  data/
+    fixtures/
+    factories/
+    seed/
+
+  services/
+    repositories/
+    adapters/
+    export/
+    printing/
+
+  styles/
+    tokens/
+    themes/
+    globals/
+
+Cette structure constitue une base à adapter selon la taille réelle du projet.
+
+Ne pas créer des dossiers vides ou des abstractions sans usage concret.
+
+## 10.3. Séparation des responsabilités
+
+### Presentation Layer
+
+Responsable de :
+- Affichage.
+- Interaction utilisateur.
+- Navigation.
+- Formulaires.
+- Feedback visuel.
+
+### Application Layer
+
+Responsable de :
+- Cas d'utilisation.
+- Coordination des actions.
+- Validation des opérations.
+- Gestion des transitions.
+
+### Domain Layer
+
+Responsable de :
+- Entités.
+- Types.
+- Règles métier.
+- Machines à états.
+- Invariants.
+- Permissions.
+
+### Data Layer
+
+Responsable de :
+- Repositories.
+- Fixtures.
+- Persistance locale.
+- Adaptateurs.
+- Sérialisation.
+
+Cette séparation doit empêcher les composants React de devenir le lieu où toutes les règles métier sont implémentées.
+
+## 10.4. Repository Pattern
+
+Définir des contrats pour les principales données.
+
+Exemples :
+- VisitorRepository.
+- VisitRepository.
+- InvitationRepository.
+- BadgeRepository.
+- SiteRepository.
+- UserRepository.
+- NotificationRepository.
+
+L'interface doit dépendre des contrats, pas directement de localStorage.
+
+L'implémentation initiale sera locale.
+
+Une future API pourra remplacer les adaptateurs sans reconstruire tous les écrans.
+
+## 10.5. Gestion des données
+
+Prévoir :
+- Données de démonstration réalistes.
+- Générateurs de fixtures.
+- Identifiants stables.
+- Relations cohérentes.
+- Données couvrant tous les cas d'utilisation.
+- Persistance locale.
+- Réinitialisation de la démonstration.
+- Versionnement du schéma local.
+- Gestion des erreurs de stockage.
+
+Ne pas utiliser des données générées aléatoirement à chaque rendu.
+
+Les mêmes données doivent rester cohérentes entre les modules.
+
+## 10.6. State Management
+
+Distinguer :
+
+1. État métier.
+2. État d'interface.
+3. État de session de démonstration.
+4. État des préférences.
+
+Ne pas placer toutes les données dans un seul store global.
+
+Utiliser des sélecteurs pour éviter les mises à jour inutiles.
+
+## 10.7. Persistance
+
+Pour le frontend de démonstration :
+
+- IndexedDB pour les données structurées lorsque nécessaire.
+- localStorage pour les préférences simples.
+- Persistance des données de démonstration.
+- Gestion des migrations locales.
+- Bouton de réinitialisation.
+
+La persistance locale n'est ni une base de données serveur ni un stockage sécurisé pour des données personnelles réelles.
+
+Ne jamais enregistrer de véritables pièces d'identité ou documents sensibles dans ce prototype.
+
+---
+
+# 11. RESPONSIVE DESIGN
+
+## 11.1. Desktop
+
+Priorité pour le back-office :
+- Sidebar complète.
+- Tables riches.
+- Dashboard multicolonne.
+- Filtres avancés.
+- Actions contextuelles.
+
+## 11.2. Tablet
+
+- Sidebar compacte.
+- Navigation adaptée.
+- Tables transformables.
+- Formulaires en colonnes adaptées.
+- Kiosk optimisé.
+
+## 11.3. Mobile
+
+- Navigation compacte.
+- Cartes de données.
+- Tables adaptées.
+- Actions principales accessibles.
+- Formulaires en une colonne.
+- Dialogues adaptés à l'écran.
+- Pas de débordement horizontal.
+
+## 11.4. Viewports de test
+
+- 360 × 800.
+- 390 × 844.
+- 768 × 1024.
+- 1024 × 768.
+- 1280 × 800.
+- 1440 × 900.
+- 1920 × 1080.
+
+---
+
+# 12. LOCALISATION ET INTERNATIONALISATION
+
+Langues initiales :
+- Français.
+- Anglais.
+
+Prévoir une architecture permettant l'ajout de nouvelles langues.
+
+### Paramètres régionaux
+
+- Formats de date.
+- Formats d'heure.
+- Fuseaux horaires.
+- Indicatifs téléphoniques.
+- Formats numériques.
+- Langue du kiosk.
+- Libellés.
+- Formats d'adresse.
+
+Le format français ne doit pas être imposé à tous les sites.
+
+Les dates de visites doivent être interprétées selon le fuseau horaire du site concerné.
+
+---
+
+# 13. ACCESSIBILITÉ
+
+Respecter les bonnes pratiques WCAG 2.2 AA autant que possible.
+
+Exigences :
+- Navigation clavier.
+- Focus visible.
+- Labels explicites.
+- Contrastes.
+- Attributs accessibles.
+- Dialogues correctement gérés.
+- États d'erreur identifiables.
+- Pas d'information transmise uniquement par couleur.
+- Compatibilité avec les lecteurs d'écran.
+- Réduction des animations.
+
+---
+
+# 14. PERFORMANCE ET QUALITÉ
+
+Objectifs :
+
+- Chargement initial optimisé.
+- Code splitting par module.
+- Lazy loading des routes.
+- Images optimisées.
+- Éviter les dépendances inutiles.
+- Éviter les re-renders massifs.
+- Pagination adaptée.
+- Gestion des grandes listes.
+- Pas de blocage du thread principal.
+
+Cibles indicatives :
+- Lighthouse Performance : 90+.
+- Accessibility : 90+.
+- Best Practices : 90+.
+- SEO : pertinent pour les pages publiques uniquement.
+
+Ces scores sont des objectifs de validation, pas des résultats acquis.
+
+---
+
+# 15. GESTION DES ÉTATS ET DES ERREURS
+
+Chaque page doit prévoir les états suivants :
+
+1. Initial.
+2. Loading.
+3. Success.
+4. Empty.
+5. Error.
+6. Unauthorized.
+7. Not Found.
+8. Disabled.
+9. Offline, lorsque pertinent.
+
+### Exemple
+
+Une liste de visiteurs ne doit pas afficher un simple tableau vide lorsqu'aucun visiteur n'existe.
+
+Elle doit présenter :
+- Une illustration sobre si utile.
+- Un message explicatif.
+- Une action adaptée.
+- Une indication permettant de comprendre pourquoi aucune donnée n'apparaît.
+
+Les erreurs doivent être compréhensibles.
+
+Ne jamais afficher un succès si l'opération a échoué.
+
+---
+
+# 16. DONNÉES DE DÉMONSTRATION
+
+Préparer un jeu de données cohérent représentant une entreprise internationale.
+
+### Organisation
+
+Une entreprise fictive avec plusieurs implantations.
+
+### Sites
+
+- Siège social.
+- Site industriel.
+- Agence régionale.
+- Centre logistique.
+
+### Employés
+
+Prévoir plusieurs départements :
+- Direction.
+- Ressources humaines.
+- Informatique.
+- Finance.
+- Production.
+- Sécurité.
+- Administration.
+
+### Visiteurs
+
+Créer des profils variés :
+- Clients.
+- Prestataires.
+- Fournisseurs.
+- Candidats.
+- Partenaires.
+- Consultants.
+
+### Visites
+
+Couvrir :
+- Préinscriptions.
+- Visites approuvées.
+- Visites en attente.
+- Visites actives.
+- Visites terminées.
+- Visites annulées.
+- Retards.
+- Refus.
+
+### Badges
+
+Prévoir :
+- Badges disponibles.
+- Badges attribués.
+- Badges perdus.
+- Badges endommagés.
+
+### Incidents
+
+Prévoir plusieurs niveaux de gravité et différents états.
+
+Les données doivent être suffisamment riches pour tester les filtres, statistiques, recherches, graphiques et tableaux.
+
+Prévoir un environnement de démonstration réinitialisable.
+
+---
+
+# 17. TESTS ET VALIDATION
+
+## 17.1. Tests unitaires
+
+Tester :
+- Transitions des visites.
+- Transitions des invitations.
+- Attribution des badges.
+- Calcul des durées.
+- Permissions.
+- Validation des formulaires.
+- Règles de localisation.
+- Calcul des statistiques.
+- Filtres.
+- Export CSV.
+
+## 17.2. Tests d'intégration frontend
+
+Tester les relations entre :
+- Visiteurs et visites.
+- Invitations et approbations.
+- Visites et badges.
+- Sites et bâtiments.
+- Employés et hôtes.
+- Incidents et visites.
+- Notifications et événements.
+
+## 17.3. Tests E2E
+
+Scénarios obligatoires :
+
+1. Connexion de démonstration.
+2. Création d'un visiteur.
+3. Création d'une invitation.
+4. Approbation.
+5. Check-in.
+6. Attribution d'un badge.
+7. Apparition dans Live Visitors.
+8. Notification de l'hôte.
+9. Check-out.
+10. Restitution du badge.
+11. Consultation de l'historique.
+12. Export CSV.
+13. Changement de site.
+14. Changement de thème.
+15. Changement de langue.
+16. Refus d'une visite.
+17. Signalement d'un incident.
+18. Parcours complet kiosk.
+19. Test des permissions.
+20. Réinitialisation de la démonstration.
+
+## 17.4. Audit visuel
+
+Vérifier chaque route :
+- Hiérarchie visuelle.
+- Alignements.
+- Espacements.
+- Typographie.
+- Cohérence des composants.
+- Qualité des tableaux.
+- Qualité des formulaires.
+- Light Mode.
+- Dark Mode.
+- Responsive.
+- États vides.
+- Modals.
+- Menus.
+- Feedback.
+
+Il ne suffit pas de vérifier que les pages s'ouvrent.
+
+Chaque page doit être examinée visuellement et fonctionnellement.
+
+---
+
+# 18. LIVRABLES ATTENDUS
+
+À la fin du projet :
+
+1. Application frontend complète.
+2. Architecture modulaire.
+3. Design system.
+4. Light Mode.
+5. Dark Mode.
+6. Back-office.
+7. Visitor Kiosk.
+8. Données de démonstration.
+9. Interactions fonctionnelles.
+10. Gestion des rôles simulés.
+11. Gestion des workflows simulés.
+12. Persistance locale.
+13. Génération de QR Codes.
+14. Impression de badges.
+15. Exports CSV.
+16. Tests unitaires.
+17. Tests d'intégration.
+18. Tests E2E.
+19. Rapport d'audit UX/UI.
+20. Rapport de couverture des routes.
+21. Documentation technique.
+22. Instructions de lancement.
+23. Rapport des limitations frontend.
+
+---
+
+# 19. CRITÈRES DE VALIDATION FINALE
+
+Le projet ne pourra être considéré comme livré que si les conditions suivantes sont réunies.
+
+### Fonctionnalité
+
+- Tous les modules prévus sont accessibles.
+- Les actions principales fonctionnent.
+- Les formulaires sont validés.
+- Les transitions métier sont cohérentes.
+- Les données sont partagées entre les modules.
+- Les exports fonctionnent.
+- Les filtres fonctionnent.
+- Les impressions fonctionnent.
+- Les préférences persistent.
+- Le kiosk est utilisable.
+
+### Architecture
+
+- TypeScript strict.
+- Pas de logique métier dispersée.
+- Pas de composants monolithiques.
+- Pas de données dupliquées inutilement.
+- Pas de valeurs métier codées en dur lorsque configurables.
+- Pas de dépendance directe de toute l'application au stockage local.
+- Gestion centralisée des permissions.
+- Gestion centralisée des erreurs.
+
+### Design
+
+- Identité visuelle cohérente.
+- Light et Dark complets.
+- Interfaces distinctes selon les usages.
+- Aucun écran superficiel.
+- Responsive.
+- Accessible.
+- Aucun bouton inerte.
+- Aucun faux indicateur de données réelles.
+
+### Qualité
+
+- Aucun bug bloquant connu.
+- Aucun écran principal cassé.
+- Aucun lien mort.
+- Aucun formulaire inutilisable.
+- Tests exécutés et rapportés.
+- Vérification des routes.
+- Vérification des principaux scénarios E2E.
+- Rapport final honnête.
+
+---
+
+# 20. DÉFINITION DU DONE
+
+Un module n'est pas terminé parce que son interface est dessinée.
+
+Il est terminé lorsque :
+
+1. Son interface est construite.
+2. Ses composants sont intégrés au design system.
+3. Ses données sont cohérentes.
+4. Ses règles métier sont implémentées.
+5. Ses interactions fonctionnent.
+6. Ses états sont gérés.
+7. Ses permissions sont appliquées.
+8. Ses tests sont exécutés.
+9. Son affichage est contrôlé sur desktop, tablette et mobile.
+10. Il est intégré avec les autres modules.
+
+Une fonctionnalité non testée doit être déclarée non validée.
+
+Une fonctionnalité simulée doit être déclarée comme telle.
+
+Une fonctionnalité non terminée ne doit jamais être présentée comme livrée.
+
+---
+
+# 21. PRINCIPES DE DÉVELOPPEMENT NON NÉGOCIABLES
+
+Le projet doit suivre les principes suivants :
+
+**1. Comprendre avant de construire.**  
+Analyser l'architecture, les dépendances, les parcours et les règles avant toute implémentation.
+
+**2. Ne rien plaquer.**  
+Pas de composants génériques utilisés partout sans réflexion sur le contexte. Pas de données incohérentes. Pas de fonctionnalités fictives présentées comme réelles.
+
+**3. Configurabilité.**  
+Les paramètres métier doivent être centralisés et administrables.
+
+**4. Réutilisabilité intelligente.**  
+Réutiliser les composants lorsqu'ils répondent réellement au même besoin.
+
+**5. Cohérence métier.**  
+Toutes les opérations doivent respecter les règles du domaine.
+
+**6. Traçabilité.**  
+Les actions importantes doivent être historisées dans la simulation.
+
+**7. Transparence.**  
+Ne jamais masquer une limitation ou inventer un résultat de test.
+
+**8. Qualité visuelle.**  
+Une interface premium doit rester fonctionnelle, lisible et cohérente.
+
+**9. Maintenabilité.**  
+Préparer le frontend à accueillir un backend futur sans reconstruire toute l'application.
+
+**10. Contrôle qualité permanent.**  
+Auditer les changements et vérifier qu'une correction ne dégrade pas les autres modules.
+
+---
+
+# 22. ORDRE DE RÉALISATION RECOMMANDÉ
+
+L'ordre ci-dessous est un ordre de dépendances et de livraison, pas une autorisation de négliger les modules ultérieurs.
+
+### Fondations
+- Analyse et architecture.
+- Design tokens.
+- Design system.
+- Routing.
+- Layouts.
+- Thèmes.
+- Données et modèles.
+- Repository pattern.
+- Permissions.
+
+### Domaine central
+- Visitors.
+- Employees.
+- Hosts.
+- Sites.
+- Visit Types.
+- Visit Purposes.
+- Visits.
+- Invitations.
+- Approvals.
+
+### Opérations
+- Reception.
+- Check-in.
+- Check-out.
+- Live Visitors.
+- Badge Management.
+- Notifications.
+
+### Enterprise
+- Security.
+- Incidents.
+- Activity Logs.
+- Analytics.
+- Reports.
+- Administration.
+
+### Expérience visiteur
+- Kiosk.
+- Invitation confirmation.
+- QR Code.
+- Badge printing.
+
+### Finalisation
+- Responsive.
+- Accessibilité.
+- Tests.
+- Audit visuel.
+- Audit fonctionnel.
+- Corrections.
+- Rapport de livraison.
+
+**La livraison est globale : tous les modules du périmètre complet doivent être couverts avant de déclarer le projet terminé.**
+
+---
+
+# CONCLUSION
+
+Visitor Management Platform doit devenir une application frontend Enterprise complète, crédible, modulaire et évolutive.
+
+La priorité n'est pas de produire le plus grand nombre d'écrans possible, mais de construire un système dans lequel chaque écran a une fonction réelle et chaque action possède des conséquences cohérentes.
+
+Le frontend doit pouvoir être présenté à un dirigeant d'entreprise, à un responsable de sécurité ou à un responsable de réception sans donner l'impression d'une simple maquette.
+
+**Critère final : une personne doit pouvoir réaliser un cycle complet de visite, depuis la création de l'invitation jusqu'au départ, sans rencontrer d'action fictive, de rupture de données ou d'incohérence d'interface.**

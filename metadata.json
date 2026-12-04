@@ -1,0 +1,6 @@
+{
+  "name": "Vespera Gate — Enterprise Visitor Management",
+  "description": "Enterprise SaaS Visitor Management Platform with Back-Office operations, Visitor Kiosk, multi-site access control, badge printing, analytics, and role-based workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
