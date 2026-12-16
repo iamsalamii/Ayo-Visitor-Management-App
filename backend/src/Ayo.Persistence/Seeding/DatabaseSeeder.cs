@@ -60,7 +60,7 @@ public static class DatabaseSeeder
         });
 
         // Roles
-        var roles = BuildDefaultRoles();
+        var roles = BuildDefaultRoles(DemoOrgId);
         db.Roles.AddRange(roles);
 
         // Sites
@@ -345,12 +345,12 @@ public static class DatabaseSeeder
         };
     }
 
-    private static List<Role> BuildDefaultRoles()
+    public static List<Role> BuildDefaultRoles(string organizationId = DemoOrgId)
     {
         Role MakeRole(string id, string name, string nameEn, string desc, string descEn, IEnumerable<string> perms) => new()
         {
             Id = id,
-            OrganizationId = DemoOrgId,
+            OrganizationId = organizationId,
             Code = id,
             Name = name,
             NameEn = nameEn,

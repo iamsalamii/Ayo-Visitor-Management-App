@@ -341,6 +341,43 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
     await IamBootstrapService.EnsureInitializedAsync(db);
     await IamBootstrapService.MigrateLegacyTotpSecretsAsync(db, secretProtector);
 }
+else
+{
+    var autoMigrate = app.Configuration.GetValue<bool>("BootstrapAdmin:AutoMigrate")
+        || string.Equals(Environment.GetEnvironmentVariable("AYO_AUTO_MIGRATE"), "true", StringComparison.OrdinalIgnoreCase);
+    var bootEmail = app.Configuration["BootstrapAdmin:Email"]
+        ?? Environment.GetEnvironmentVariable("AYO_BOOTSTRAP_ADMIN_EMAIL");
+    var bootPassword = app.Configuration["BootstrapAdmin:Password"]
+        ?? Environment.GetEnvironmentVariable("AYO_BOOTSTRAP_ADMIN_PASSWORD");
+
+    if (autoMigrate || (!string.IsNullOrWhiteSpace(bootEmail) && !string.IsNullOrWhiteSpace(bootPassword)))
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Ayo.Bootstrap");
+        if (autoMigrate)
+        {
+            await db.Database.MigrateAsync();
+        }
+        if (!string.IsNullOrWhiteSpace(bootEmail) && !string.IsNullOrWhiteSpace(bootPassword))
+        {
+            var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+            var created = await IamBootstrapService.BootstrapInitialAdminAsync(
+                db,
+                hasher,
+                bootEmail,
+                bootPassword,
+                app.Configuration["BootstrapAdmin:OrganizationName"] ?? Environment.GetEnvironmentVariable("AYO_BOOTSTRAP_ORG_NAME"),
+                app.Configuration["BootstrapAdmin:FirstName"] ?? Environment.GetEnvironmentVariable("AYO_BOOTSTRAP_ADMIN_FIRSTNAME"),
+                app.Configuration["BootstrapAdmin:LastName"] ?? Environment.GetEnvironmentVariable("AYO_BOOTSTRAP_ADMIN_LASTNAME"),
+                app.Configuration["BootstrapAdmin:SiteName"] ?? Environment.GetEnvironmentVariable("AYO_BOOTSTRAP_SITE_NAME"));
+            if (created)
+            {
+                logger.LogInformation("Initial SuperAdmin account created for {Email}.", bootEmail.Trim().ToLowerInvariant());
+            }
+        }
+    }
+}
 
 app.Run();
 

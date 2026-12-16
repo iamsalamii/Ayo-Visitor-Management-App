@@ -7,6 +7,7 @@ import { base64UrlToBuffer, bufferToBase64Url } from '../../lib/webauthn';
 import { t } from '../../core/localization/i18n';
 import { BrandLogo } from '../../shared/components/BrandLogo';
 import { Button, inputClassName, labelClassName } from '../../shared/components/UI';
+import loginEnterpriseLobbyImg from '../../assets/images/login_enterprise_lobby_1794768530002.jpg';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -16,8 +17,8 @@ export function LoginPage() {
   const language = useAppStore((s) => s.language);
   const setLanguage = useAppStore((s) => s.setLanguage);
 
-  const [email, setEmail] = useState('camille.laurent@vespera-demo.example');
-  const [password, setPassword] = useState('demo-enterprise-2026');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [mfaStep, setMfaStep] = useState(false);
   const [useRecovery, setUseRecovery] = useState(false);
@@ -114,7 +115,7 @@ export function LoginPage() {
         <div className="lg:col-span-6 p-3 sm:p-4 flex">
           <div className="relative w-full rounded-2xl overflow-hidden min-h-[320px] lg:min-h-[560px] flex flex-col justify-between p-7 sm:p-9 text-white bg-indigo-950">
             <img
-              src="/src/assets/images/login_enterprise_lobby_1794768530002.jpg"
+              src={loginEnterpriseLobbyImg}
               alt="Atrium d'accueil AYO"
               referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover"
@@ -182,7 +183,7 @@ export function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className={inputClassName}
-                placeholder="nom@vespera-demo.example"
+                placeholder="nom@entreprise.com"
               />
             </div>
 
@@ -334,10 +335,7 @@ export function LoginPage() {
           )}
 
           {/* Kiosk Entry */}
-          <div className="pt-2 flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-400">
-              Authentification sécurisée JWT
-            </span>
+          <div className="pt-2 flex items-center justify-end gap-3">
             <Button
               variant="outline"
               size="sm"

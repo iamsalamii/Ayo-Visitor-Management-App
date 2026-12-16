@@ -240,4 +240,123 @@ public static class IamBootstrapService
         if (changed)
             await db.SaveChangesAsync(ct);
     }
+
+    public static async Task<bool> BootstrapInitialAdminAsync(
+        AppDbContext db,
+        IPasswordHasher passwordHasher,
+        string email,
+        string password,
+        string? organizationName = null,
+        string? firstName = null,
+        string? lastName = null,
+        string? siteName = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+            throw new InvalidOperationException("AYO_BOOTSTRAP_ADMIN_EMAIL / BootstrapAdmin:Email invalide.");
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 12)
+            throw new InvalidOperationException("AYO_BOOTSTRAP_ADMIN_PASSWORD / BootstrapAdmin:Password doit contenir au moins 12 caractères.");
+        if (string.Equals(password, DatabaseSeeder.DefaultDemoPassword, StringComparison.Ordinal))
+            throw new InvalidOperationException("Le mot de passe de démonstration ne peut pas être utilisé pour le compte administrateur initial.");
+
+        if (await db.Users.IgnoreQueryFilters().AnyAsync(ct))
+            return false;
+
+        var now = DateTimeOffset.UtcNow;
+        var org = await db.Organizations.IgnoreQueryFilters().FirstOrDefaultAsync(ct);
+        if (org is null)
+        {
+            var orgName = string.IsNullOrWhiteSpace(organizationName) ? "AYO Enterprise" : organizationName.Trim();
+            org = new Organization
+            {
+                Id = "org-primary",
+                Name = orgName,
+                Slug = "ayo-enterprise",
+                Industry = "Enterprise",
+                Country = "France",
+                CreatedAt = now
+            };
+            db.Organizations.Add(org);
+
+            db.CompanySettings.Add(new CompanySettings
+            {
+                OrganizationId = org.Id,
+                Name = orgName,
+                LegalName = orgName,
+                Address = "Siège social",
+                Country = "France",
+                ContactEmail = email.Trim().ToLowerInvariant(),
+                ContactPhone = "",
+                DefaultLanguage = "fr",
+                DefaultTimezone = "Europe/Paris",
+                DateFormat = "DD/MM/YYYY",
+                RequireVisitorEmail = false,
+                RequireVisitorPhone = true,
+                RequireVisitorCompany = false,
+                RequireDocumentRef = false
+            });
+
+            db.PrivacySettings.Add(new PrivacySettings
+            {
+                OrganizationId = org.Id,
+                RetentionDays = 90,
+                MaskDocumentReferences = true,
+                ShowVisitorDirectoryToAllHosts = true,
+                RequireExplicitGdprConsent = true,
+                PolicySummary = "Politique de confidentialité configurée par défaut."
+            });
+
+            db.Roles.AddRange(DatabaseSeeder.BuildDefaultRoles(org.Id));
+
+            db.Sites.Add(new Site
+            {
+                Id = "site-primary",
+                OrganizationId = org.Id,
+                Name = string.IsNullOrWhiteSpace(siteName) ? "Siège Principal" : siteName.Trim(),
+                Code = "HQ-01",
+                Address = "Siège social",
+                City = "Paris",
+                Country = "France",
+                Timezone = "Europe/Paris",
+                DefaultLanguage = "fr",
+                Currency = "EUR",
+                OpeningHours = "08:00 - 19:00",
+                MainReceptionName = "Accueil Principal",
+                Status = "Active"
+            });
+        }
+        else if (!await db.Roles.IgnoreQueryFilters().AnyAsync(r => r.Id == RoleIds.SuperAdmin, ct))
+        {
+            db.Roles.AddRange(DatabaseSeeder.BuildDefaultRoles(org.Id));
+        }
+
+        var fn = string.IsNullOrWhiteSpace(firstName) ? "Platform" : firstName.Trim();
+        var ln = string.IsNullOrWhiteSpace(lastName) ? "Admin" : lastName.Trim();
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var adminUser = new User
+        {
+            Id = $"usr-adm-{Guid.NewGuid():N}"[..16],
+            OrganizationId = org.Id,
+            FirstName = fn,
+            LastName = ln,
+            Email = normalizedEmail,
+            RoleId = RoleIds.SuperAdmin,
+            AllSitesAccess = true,
+            AvatarInitials = $"{char.ToUpperInvariant(fn[0])}{char.ToUpperInvariant(ln[0])}",
+            Title = "Super Administrateur",
+            PasswordHash = passwordHasher.Hash(password),
+            Active = true,
+            CreatedAt = now
+        };
+        db.Users.Add(adminUser);
+        db.NotificationPreferences.Add(new NotificationPreferences
+        {
+            UserId = adminUser.Id,
+            OrganizationId = org.Id
+        });
+
+        await db.SaveChangesAsync(ct);
+        await EnsureInitializedAsync(db, ct);
+        return true;
+    }
 }

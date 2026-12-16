@@ -27,6 +27,10 @@ services:
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-ayo_vms_dev};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev-only-insecure-key-replace-in-prod-min-32-chars!}
       Qr__HmacKey: ${QR_HMAC_KEY:-dev-only-qr-hmac-key-replace-in-prod-min-32-chars!}
+      AYO_AUTO_MIGRATE: ${AYO_AUTO_MIGRATE:-false}
+      AYO_BOOTSTRAP_ADMIN_EMAIL: ${AYO_BOOTSTRAP_ADMIN_EMAIL:-}
+      AYO_BOOTSTRAP_ADMIN_PASSWORD: ${AYO_BOOTSTRAP_ADMIN_PASSWORD:-}
+      AYO_BOOTSTRAP_ORG_NAME: ${AYO_BOOTSTRAP_ORG_NAME:-AYO Enterprise}
     expose:
       - "8080"
 

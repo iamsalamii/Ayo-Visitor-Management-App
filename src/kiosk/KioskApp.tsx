@@ -19,6 +19,7 @@ import { ApiError, ayoApi } from '../services/api/apiClient';
 import { DEMO_TODAY } from '../data/seed/seedData';
 import { BrandLogo } from '../shared/components/BrandLogo';
 import { Button, Select } from '../shared/components/UI';
+import kioskReceptionHeroImg from '../assets/images/kiosk_reception_hero_1794768531359.jpg';
 
 interface KioskDraft {
   firstName: string;
@@ -415,7 +416,7 @@ export function KioskApp() {
               <div className="space-y-8">
                 <div className="relative rounded-3xl overflow-hidden bg-indigo-950 text-white p-8 sm:p-10">
                   <img
-                    src="/src/assets/images/kiosk_reception_hero_1794768531359.jpg"
+                    src={kioskReceptionHeroImg}
                     alt="Réception AYO"
                     referrerPolicy="no-referrer"
                     className="absolute inset-0 w-full h-full object-cover opacity-35"

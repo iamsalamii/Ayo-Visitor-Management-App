@@ -1725,4 +1725,24 @@ public sealed class SecurityAndApiIntegrationTests : IClassFixture<AyoApiFactory
         // Restore permission so other tests aren't affected
         (await adminClient.PutAsync($"/api/v1/roles/{Ayo.Domain.Permissions.RoleIds.Auditor}/permissions/{Ayo.Domain.Permissions.PermissionKeys.VisitorsView}", null)).EnsureSuccessStatusCode();
     }
+
+    [Fact]
+    public async Task BootstrapInitialAdmin_RejectsWeakOrDemoPassword_And_IsIdempotent()
+    {
+        if (!HasRealPostgres) return;
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Ayo.Persistence.AppDbContext>();
+        var hasher = scope.ServiceProvider.GetRequiredService<Ayo.Application.Abstractions.IPasswordHasher>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Ayo.Persistence.Seeding.IamBootstrapService.BootstrapInitialAdminAsync(db, hasher, "owner@company.com", "short"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Ayo.Persistence.Seeding.IamBootstrapService.BootstrapInitialAdminAsync(db, hasher, "owner@company.com", Ayo.Persistence.Seeding.DatabaseSeeder.DefaultDemoPassword));
+
+        // Seeded DB already has users -> idempotent false (never creates backdoor admin)
+        var created = await Ayo.Persistence.Seeding.IamBootstrapService.BootstrapInitialAdminAsync(
+            db, hasher, "owner@company.com", "PersonalAdmin!2026#Secure");
+        Assert.False(created);
+    }
 }

@@ -89,11 +89,22 @@ async function run() {
   });
 
   try {
-    // 1. Login Page & Password Login
+    // 1. Login Page UI checks (empty fields, no JWT text, image loaded, favicon loaded) & Password Login
     await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle' });
+    assert.equal(await page.locator('#login-email').inputValue(), '', 'Email input must be empty on initial load');
+    assert.equal(await page.locator('#login-password').inputValue(), '', 'Password input must be empty on initial load');
+    const bodyText = await page.locator('body').innerText();
+    assert.ok(!bodyText.includes('Authentification sécurisée JWT'), 'Removed JWT text must not appear on login page');
+    const imgLoaded = await page.locator('img[alt="Atrium d\'accueil AYO"]').evaluate((el) => el.complete && el.naturalWidth > 0);
+    assert.ok(imgLoaded, 'Login lobby image must load with naturalWidth > 0');
+    const favRes = await page.request.get(`${FRONTEND_URL}/favicon.svg`);
+    assert.equal(favRes.status(), 200, 'Favicon SVG must load with HTTP 200');
+
+    await page.locator('#login-email').fill('camille.laurent@vespera-demo.example');
+    await page.locator('#login-password').fill('demo-enterprise-2026');
     await page.locator('button[type="submit"]').click();
     await page.waitForURL('**/app/dashboard', { timeout: 15000 });
-    results.push('1. Password Login & Dashboard redirect: PASS');
+    results.push('1. Password Login & Dashboard redirect (empty fields + image + favicon + no JWT text): PASS');
 
     // 2. Visitor Management check (real SPA sidebar navigation)
     await spaNavigate(page, '/app/visitors');
@@ -119,6 +130,7 @@ async function run() {
     // 5. Logout & WebAuthn Passkey Authentication via real navigator.credentials.get()
     await page.evaluate(() => localStorage.clear());
     await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle' });
+    await page.locator('#login-email').fill('camille.laurent@vespera-demo.example');
     await page.getByRole('button', { name: /Se connecter avec une Passkey/i }).click();
     await page.waitForURL('**/app/dashboard', { timeout: 15000 });
     results.push('5. WebAuthn Passkey Login (navigator.credentials.get + SignCount): PASS');
@@ -151,6 +163,8 @@ async function run() {
     // Login with Password + TOTP (wait next time step or use +1 step to avoid anti-replay)
     await page.evaluate(() => localStorage.clear());
     await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle' });
+    await page.locator('#login-email').fill('camille.laurent@vespera-demo.example');
+    await page.locator('#login-password').fill('demo-enterprise-2026');
     await page.locator('button[type="submit"]').click();
     await page.getByPlaceholder('123456').waitFor({ timeout: 10000 });
     const totp2 = generateTotp(secretBase32, 1);
@@ -162,6 +176,8 @@ async function run() {
     // Login with Password + Recovery Code
     await page.evaluate(() => localStorage.clear());
     await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle' });
+    await page.locator('#login-email').fill('camille.laurent@vespera-demo.example');
+    await page.locator('#login-password').fill('demo-enterprise-2026');
     await page.locator('button[type="submit"]').click();
     await page.getByText(/Utiliser un code de récupération/i).click();
     await page.getByPlaceholder(/Code de récupération/i).fill(recoveryCode);
