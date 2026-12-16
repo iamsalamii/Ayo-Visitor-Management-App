@@ -1,0 +1,347 @@
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Threading.RateLimiting;
+using Ayo.Api.Middleware;
+using Ayo.Application.Abstractions;
+using Ayo.Application.Admin;
+using Ayo.Application.Analytics;
+using Ayo.Application.Auth;
+using Ayo.Application.Badges;
+using Ayo.Application.Iam;
+using Ayo.Application.Invitations;
+using Ayo.Application.Locations;
+using Ayo.Application.Public;
+using Ayo.Application.Security;
+using Ayo.Application.Visitors;
+using Ayo.Application.Visits;
+using Ayo.Domain.Common;
+using Ayo.Infrastructure.Security;
+using Ayo.Infrastructure.Services;
+using Ayo.Persistence;
+using Ayo.Persistence.Seeding;
+using FluentValidation;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var connStr = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? Environment.GetEnvironmentVariable("AYO_CONNECTION_STRING")
+    ?? "Host=localhost;Port=5432;Database=ayo_vms;Username=postgres;Password=postgres";
+
+builder.Services.AddDbContext<AppDbContext>(opt => opt.UseNpgsql(connStr));
+builder.Services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
+builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+builder.Services.AddSingleton<ITokenService, JwtTokenService>();
+builder.Services.AddSingleton<IQrTokenService, HmacQrTokenService>();
+builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+
+var dpKeysPath = builder.Configuration["DataProtection:KeysPath"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "dpkeys");
+Directory.CreateDirectory(dpKeysPath);
+var dpBuilder = builder.Services.AddDataProtection()
+    .SetApplicationName("Ayo.UnifiedIam")
+    .PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath));
+
+var dpCertPath = builder.Configuration["DataProtection:CertificatePath"];
+var dpCertPassword = builder.Configuration["DataProtection:CertificatePassword"];
+var useDpapi = builder.Configuration.GetValue<bool>("DataProtection:UseWindowsDpapi");
+if (!string.IsNullOrWhiteSpace(dpCertPath))
+{
+    var dpCert = X509CertificateLoader.LoadPkcs12FromFile(dpCertPath, dpCertPassword);
+    dpBuilder.ProtectKeysWithCertificate(dpCert);
+}
+else if (useDpapi && OperatingSystem.IsWindows())
+{
+    dpBuilder.ProtectKeysWithDpapi(protectToLocalMachine: false);
+}
+else if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException(
+        "DataProtection:CertificatePath (ou DataProtection:UseWindowsDpapi sous Windows) est obligatoire hors Development/Testing.");
+}
+builder.Services.AddScoped<IAuditService, AuditService>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+
+// Application Services
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<VisitorService>();
+builder.Services.AddScoped<VisitAndCheckInService>();
+builder.Services.AddScoped<InvitationAndApprovalService>();
+builder.Services.AddScoped<BadgeService>();
+builder.Services.AddScoped<LocationAndPeopleService>();
+builder.Services.AddScoped<SecurityAndNotificationsService>();
+builder.Services.AddScoped<AnalyticsService>();
+builder.Services.AddScoped<AdminService>();
+builder.Services.AddScoped<PublicKioskService>();
+builder.Services.AddScoped<IamIdentityService>();
+builder.Services.AddScoped<IamLegacySyncService>();
+builder.Services.AddScoped<AuthorizationEngineService>();
+builder.Services.AddScoped<IAuthorizationEngine>(sp => sp.GetRequiredService<AuthorizationEngineService>());
+builder.Services.AddScoped<IamAuthEnterpriseService>();
+builder.Services.AddScoped<WebAuthnService>();
+builder.Services.AddScoped<IamAppsAndGovernanceService>();
+builder.Services.AddScoped<IamProvisioningAndPhysicalService>();
+
+var allowedOriginsForFido = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173"];
+builder.Services.AddFido2(options =>
+{
+    options.RPID = builder.Configuration["WebAuthn:ServerDomain"] ?? "localhost";
+    options.RPName = builder.Configuration["WebAuthn:ServerName"] ?? "AYO Unified IAM";
+    options.Origins = new HashSet<string>(builder.Configuration.GetSection("WebAuthn:Origins").Get<string[]>() ?? allowedOriginsForFido);
+    options.TimestampDriftTolerance = 300000;
+});
+
+builder.Services.AddOpenIddict()
+    .AddCore(options =>
+    {
+        options.UseEntityFrameworkCore().UseDbContext<AppDbContext>();
+    })
+    .AddServer(options =>
+    {
+        options.SetAuthorizationEndpointUris("/connect/authorize")
+            .SetTokenEndpointUris("/connect/token")
+            .SetUserInfoEndpointUris("/connect/userinfo")
+            .SetIntrospectionEndpointUris("/connect/introspect")
+            .SetRevocationEndpointUris("/connect/revoke")
+            .SetEndSessionEndpointUris("/connect/endsession");
+
+        options.AllowAuthorizationCodeFlow()
+            .RequireProofKeyForCodeExchange()
+            .AllowClientCredentialsFlow()
+            .AllowRefreshTokenFlow();
+
+        options.RegisterScopes("openid", "profile", "email", "roles", "ayo.api");
+
+        var signingCertPath = builder.Configuration["OpenIddict:SigningCertPath"];
+        var signingCertPassword = builder.Configuration["OpenIddict:SigningCertPassword"];
+        var encryptionCertPath = builder.Configuration["OpenIddict:EncryptionCertPath"];
+        var encryptionCertPassword = builder.Configuration["OpenIddict:EncryptionCertPassword"];
+
+        if (!string.IsNullOrWhiteSpace(signingCertPath) && !string.IsNullOrWhiteSpace(encryptionCertPath))
+        {
+            options.AddSigningCertificate(X509CertificateLoader.LoadPkcs12FromFile(signingCertPath, signingCertPassword));
+            options.AddEncryptionCertificate(X509CertificateLoader.LoadPkcs12FromFile(encryptionCertPath, encryptionCertPassword));
+
+            var prevSigningCertPath = builder.Configuration["OpenIddict:PreviousSigningCertPath"];
+            var prevSigningCertPassword = builder.Configuration["OpenIddict:PreviousSigningCertPassword"];
+            if (!string.IsNullOrWhiteSpace(prevSigningCertPath))
+                options.AddSigningCertificate(X509CertificateLoader.LoadPkcs12FromFile(prevSigningCertPath, prevSigningCertPassword));
+
+            var prevEncryptionCertPath = builder.Configuration["OpenIddict:PreviousEncryptionCertPath"];
+            var prevEncryptionCertPassword = builder.Configuration["OpenIddict:PreviousEncryptionCertPassword"];
+            if (!string.IsNullOrWhiteSpace(prevEncryptionCertPath))
+                options.AddEncryptionCertificate(X509CertificateLoader.LoadPkcs12FromFile(prevEncryptionCertPath, prevEncryptionCertPassword));
+        }
+        else if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
+        {
+            options.AddEphemeralEncryptionKey()
+                .AddEphemeralSigningKey();
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                "OpenIddict:SigningCertPath et OpenIddict:EncryptionCertPath sont obligatoires hors Development/Testing.");
+        }
+
+        options.UseAspNetCore()
+            .EnableAuthorizationEndpointPassthrough()
+            .EnableTokenEndpointPassthrough()
+            .EnableUserInfoEndpointPassthrough()
+            .EnableEndSessionEndpointPassthrough()
+            .DisableTransportSecurityRequirement();
+    });
+
+builder.Services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>();
+
+// JWT Authentication
+var jwtKey = builder.Configuration["Jwt:SigningKey"]
+    ?? throw new InvalidOperationException("Jwt:SigningKey is required.");
+var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "Ayo.Api";
+var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "Ayo.Frontend";
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtIssuer,
+            ValidateAudience = true,
+            ValidAudience = jwtAudience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+// Rate Limiting
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("auth", opt =>
+    {
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.PermitLimit = builder.Environment.IsEnvironment("Testing") ? 200 : 15;
+        opt.QueueLimit = 0;
+    });
+    options.AddFixedWindowLimiter("public", opt =>
+    {
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.PermitLimit = 40;
+        opt.QueueLimit = 0;
+    });
+});
+
+// Restrictive CORS
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:3000", "http://127.0.0.1:3000"];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("FrontendPolicy", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials();
+    });
+});
+
+builder.Services.AddControllers(options =>
+    {
+        options.Filters.Add<FluentValidationActionFilter>();
+    })
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
+    });
+builder.Services.AddHealthChecks();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "AYO Visitor Management API", Version = "v1" });
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Entrez votre Access Token JWT."
+    });
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
+
+var app = builder.Build();
+
+var forwardedOptions = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+var knownProxies = builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>();
+var knownNetworks = builder.Configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>();
+if (knownProxies is { Length: > 0 } || knownNetworks is { Length: > 0 })
+{
+    forwardedOptions.KnownIPNetworks.Clear();
+    forwardedOptions.KnownProxies.Clear();
+    if (knownProxies is { Length: > 0 })
+    {
+        foreach (var proxyIp in knownProxies)
+        {
+            if (System.Net.IPAddress.TryParse(proxyIp, out var ip))
+                forwardedOptions.KnownProxies.Add(ip);
+        }
+    }
+    if (knownNetworks is { Length: > 0 })
+    {
+        foreach (var cidr in knownNetworks)
+        {
+            var parts = cidr.Split('/');
+            if (parts.Length == 2 && System.Net.IPAddress.TryParse(parts[0], out var prefix) && int.TryParse(parts[1], out var prefixLen))
+                forwardedOptions.KnownIPNetworks.Add(new System.Net.IPNetwork(prefix, prefixLen));
+        }
+    }
+}
+else if (builder.Configuration.GetValue<bool>("ReverseProxy:TrustForwardedHeaders"))
+{
+    forwardedOptions.KnownIPNetworks.Clear();
+    forwardedOptions.KnownProxies.Clear();
+}
+app.UseForwardedHeaders(forwardedOptions);
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseMiddleware<GlobalExceptionMiddleware>();
+
+// Correlation ID & Security Headers
+app.Use(async (ctx, next) =>
+{
+    var correlationId = ctx.Request.Headers["X-Correlation-Id"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(correlationId))
+        correlationId = $"ayo-{Guid.NewGuid():N}"[..16];
+    ctx.Items["CorrelationId"] = correlationId;
+    ctx.Response.Headers["X-Correlation-Id"] = correlationId;
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    await next();
+});
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.UseCors("FrontendPolicy");
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+app.MapHealthChecks("/health");
+
+// Controlled Migrations & Seeding (Development / Testing only)
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+    var qr = scope.ServiceProvider.GetRequiredService<IQrTokenService>();
+    var secretProtector = scope.ServiceProvider.GetRequiredService<ISecretProtector>();
+    await db.Database.MigrateAsync();
+    await DatabaseSeeder.SeedAsync(db, hasher, qr);
+    await IamBootstrapService.EnsureInitializedAsync(db);
+    await IamBootstrapService.MigrateLegacyTotpSecretsAsync(db, secretProtector);
+}
+
+app.Run();
+
+public partial class Program { }

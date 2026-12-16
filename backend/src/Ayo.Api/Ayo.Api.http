@@ -1,0 +1,6 @@
+@Ayo.Api_HostAddress = http://localhost:5017
+
+GET {{Ayo.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
