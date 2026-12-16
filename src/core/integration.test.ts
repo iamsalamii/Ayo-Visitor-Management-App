@@ -152,6 +152,7 @@ test('Restricted visitor is blocked from new invitation and check-out without ba
     visitId: 'vst-101',
     badgeReturned: false,
     badgeCondition: 'Lost',
+    checkOutTime: '11:30',
   });
   assert.equal(coRes.ok, true);
   assert.equal(

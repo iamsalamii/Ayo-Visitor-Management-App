@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, MapPin, ShieldCheck, UserCheck } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Link, useParams } from 'react-router-dom';
 import { useAppStore } from '../../core/state/useAppStore';
+import { ayoApi } from '../../services/api/apiClient';
 import { BrandLogo } from '../../shared/components/BrandLogo';
 import { Button, Card, StatusLabel, getVisitStatusTone } from '../../shared/components/UI';
 
@@ -12,12 +13,18 @@ export function ConfirmInvitationPage() {
   const confirmInvitationByVisitor = useAppStore((s) => s.confirmInvitationByVisitor);
   const [confirmedNow, setConfirmedNow] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [apiInvitation, setApiInvitation] = useState<any | null>(null);
+
+  useEffect(() => {
+    if (!code) return;
+    ayoApi.getPublicInvitation(code).then(setApiInvitation).catch(() => {});
+  }, [code]);
 
   const invitation = domain.invitations.find(
     (i) => i.code.toLowerCase() === (code || '').toLowerCase()
   );
 
-  if (!invitation) {
+  if (!invitation && !apiInvitation) {
     return (
       <div className="min-h-screen bg-[#F6F8FB] dark:bg-[#0B1120] flex items-center justify-center p-6">
         <Card className="max-w-md w-full text-center p-8 space-y-4">
@@ -36,12 +43,34 @@ export function ConfirmInvitationPage() {
     );
   }
 
-  const visitor = domain.visitors.find((v) => v.id === invitation.visitorId);
-  const host = domain.employees.find((e) => e.id === invitation.hostEmployeeId);
-  const site = domain.sites.find((s) => s.id === invitation.siteId);
-  const purpose = domain.visitPurposes.find((p) => p.id === invitation.purposeId);
+  const inv = invitation;
+  const displayCode = apiInvitation?.code ?? inv?.code ?? '';
+  const displayStatus = apiInvitation?.status ?? inv?.status ?? 'Prepared';
+  const displayDate = apiInvitation?.scheduledDate ?? inv?.scheduledDate ?? '';
+  const displayTime = apiInvitation?.scheduledTime ?? inv?.scheduledTime ?? '';
+  const displayDuration = apiInvitation?.durationMinutes ?? inv?.durationMinutes ?? 60;
+  const displayInstructions = apiInvitation?.instructions ?? inv?.instructions ?? '';
+  const displayConfirmedAt = apiInvitation?.confirmedByVisitorAt ?? inv?.confirmedByVisitorAt;
 
-  const handleConfirm = () => {
+  const visitor = inv ? domain.visitors.find((v) => v.id === inv.visitorId) : undefined;
+  const host = inv ? domain.employees.find((e) => e.id === inv.hostEmployeeId) : undefined;
+  const site = inv ? domain.sites.find((s) => s.id === inv.siteId) : undefined;
+  const purpose = inv ? domain.visitPurposes.find((p) => p.id === inv.purposeId) : undefined;
+
+  const handleConfirm = async () => {
+    setError(null);
+    if (apiInvitation && code) {
+      try {
+        const updated = await ayoApi.confirmPublicInvitation(code);
+        setApiInvitation(updated);
+        setConfirmedNow(true);
+        return;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Confirmation impossible.');
+        return;
+      }
+    }
+    if (!invitation) return;
     const res = confirmInvitationByVisitor(invitation.code);
     if (!res.ok) {
       setError(res.error || 'Confirmation impossible.');
@@ -64,18 +93,18 @@ export function ConfirmInvitationPage() {
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
             <div>
               <p className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400">
-                {invitation.code}
+                {displayCode}
               </p>
               <h1 className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
                 Confirmation de visite
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                Interface visiteur simulée — Données locales de démonstration
+                Interface visiteur — Pré-enregistrement sécurisé
               </p>
             </div>
             <StatusLabel
-              label={invitation.status}
-              tone={getVisitStatusTone(invitation.status)}
+              label={displayStatus}
+              tone={getVisitStatusTone(displayStatus)}
             />
           </div>
 
@@ -86,8 +115,8 @@ export function ConfirmInvitationPage() {
                 <div>
                   <p className="text-xs text-slate-500">Visiteur invité</p>
                   <p className="font-semibold text-slate-900 dark:text-white">
-                    {visitor?.firstName} {visitor?.lastName}
-                    {visitor?.organization ? ` (${visitor.organization})` : ''}
+                    {apiInvitation?.visitorDisplayName ?? `${visitor?.firstName ?? ''} ${visitor?.lastName ?? ''}`}
+                    {(apiInvitation?.visitorOrganization || visitor?.organization) ? ` (${apiInvitation?.visitorOrganization ?? visitor?.organization})` : ''}
                   </p>
                 </div>
               </div>
@@ -96,10 +125,10 @@ export function ConfirmInvitationPage() {
                 <div>
                   <p className="text-xs text-slate-500">Date, heure & motif</p>
                   <p className="font-semibold font-mono text-slate-900 dark:text-white">
-                    {invitation.scheduledDate} · {invitation.scheduledTime} ({invitation.durationMinutes} min)
+                    {displayDate} · {displayTime} ({displayDuration} min)
                   </p>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {purpose?.labelFr} · Hôte : {host?.firstName} {host?.lastName}
+                    {apiInvitation?.purposeLabel ?? purpose?.labelFr} · Hôte : {apiInvitation?.hostDisplayName ?? `${host?.firstName ?? ''} ${host?.lastName ?? ''}`}
                   </p>
                 </div>
               </div>
@@ -107,26 +136,26 @@ export function ConfirmInvitationPage() {
                 <MapPin className="w-4 h-4 text-indigo-600 mt-1 shrink-0" />
                 <div>
                   <p className="text-xs text-slate-500">Site d’accueil</p>
-                  <p className="font-semibold text-slate-900 dark:text-white">{site?.name}</p>
-                  <p className="text-xs text-slate-500">{site?.address}, {site?.city}</p>
+                  <p className="font-semibold text-slate-900 dark:text-white">{apiInvitation?.siteName ?? site?.name}</p>
+                  <p className="text-xs text-slate-500">{apiInvitation?.siteAddress ?? site?.address}, {apiInvitation?.siteCity ?? site?.city}</p>
                 </div>
               </div>
             </div>
 
             <div className="flex flex-col items-center justify-center p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
-              <QRCodeSVG value={invitation.qrToken} size={132} level="M" />
+              <QRCodeSVG value={inv?.qrToken ?? displayCode} size={132} level="M" />
               <span className="text-[11px] font-mono text-slate-500 mt-2.5 text-center">
-                QR Code de démonstration
+                QR Code d'accès
               </span>
             </div>
           </div>
 
-          {invitation.instructions && (
+          {displayInstructions && (
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 text-sm text-slate-700 dark:text-slate-200">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
                 Instructions d’accueil
               </p>
-              <p>{invitation.instructions}</p>
+              <p>{displayInstructions}</p>
             </div>
           )}
 
@@ -134,7 +163,7 @@ export function ConfirmInvitationPage() {
             <p className="text-sm text-red-600 dark:text-red-400 font-medium">{error}</p>
           )}
 
-          {invitation.confirmedByVisitorAt || confirmedNow ? (
+          {displayConfirmedAt || confirmedNow ? (
             <div className="flex items-center gap-3 p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-sm">
               <CheckCircle2 className="w-5 h-5 shrink-0" />
               <span>

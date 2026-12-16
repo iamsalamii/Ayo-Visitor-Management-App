@@ -24,7 +24,19 @@ export type Permission =
   | 'reports.export'
   | 'users.manage'
   | 'roles.manage'
-  | 'settings.manage';
+  | 'settings.manage'
+  | 'iam.identities.view'
+  | 'iam.identities.manage'
+  | 'iam.directory.manage'
+  | 'iam.accounts.manage'
+  | 'iam.authorization.view'
+  | 'iam.authorization.manage'
+  | 'iam.auth.manage'
+  | 'iam.apps.manage'
+  | 'iam.governance.view'
+  | 'iam.governance.manage'
+  | 'iam.provisioning.manage'
+  | 'iam.physical.manage';
 
 export type RoleId =
   | 'super_admin'

@@ -215,6 +215,16 @@ export function BackOfficeLayout() {
         ],
       },
       {
+        groupKey: 'nav.iam',
+        items: [
+          { labelKey: 'nav.iamDirectory', to: '/app/iam/directory', icon: UserCheck, permission: 'iam.identities.view' },
+          { labelKey: 'nav.iamAuthorization', to: '/app/iam/authorization', icon: Shield, permission: 'iam.authorization.view' },
+          { labelKey: 'nav.iamAuth', to: '/app/iam/auth', icon: MonitorSmartphone, permission: 'iam.auth.manage' },
+          { labelKey: 'nav.iamGovernance', to: '/app/iam/governance', icon: CheckSquare, permission: 'iam.governance.view' },
+          { labelKey: 'nav.iamProvisioningPhysical', to: '/app/iam/provisioning-physical', icon: Settings, permission: 'iam.provisioning.manage' },
+        ],
+      },
+      {
         groupKey: 'nav.administration',
         items: [
           { labelKey: 'nav.companySettings', to: '/app/settings/company', icon: Building2, permission: 'settings.manage' },

@@ -10,12 +10,18 @@ import {
 } from 'react-router-dom';
 import { BackOfficeLayout } from './app/layouts/BackOfficeLayout';
 import { useAppStore } from './core/state/useAppStore';
+import { ayoApi, getAccessToken, setAccessToken } from './services/api/apiClient';
 import { KioskApp } from './kiosk/KioskApp';
 import { AdminSettingsPage } from './modules/administration/AdminSettingsPage';
 import { AnalyticsPage } from './modules/analytics/AnalyticsPage';
 import { ApprovalsPage } from './modules/approvals/ApprovalsPage';
 import { LoginPage } from './modules/auth/LoginPage';
 import { BadgesPage } from './modules/badges/BadgesPage';
+import { IamIdentityDirectoryPage } from './modules/iam/IamIdentityDirectoryPage';
+import { IamAuthorizationPage } from './modules/iam/IamAuthorizationPage';
+import { IamAuthSecurityPage } from './modules/iam/IamAuthSecurityPage';
+import { IamAppsAndGovernancePage } from './modules/iam/IamAppsAndGovernancePage';
+import { IamProvisioningAndPhysicalPage } from './modules/iam/IamProvisioningAndPhysicalPage';
 import { ActivityOverviewPage } from './modules/dashboard/ActivityOverviewPage';
 import { DashboardPage } from './modules/dashboard/DashboardPage';
 import { ConfirmInvitationPage } from './modules/invitations/ConfirmInvitationPage';
@@ -45,6 +51,10 @@ function AutoStartWatcher() {
   const loginAsUser = useAppStore((s) => s.loginAsUser);
 
   useEffect(() => {
+    // Strictly disabled in production builds; requires explicit opt-in in Dev
+    if (!import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_AUTOSTART !== 'true') {
+      return;
+    }
     const params = new URLSearchParams(location.search);
     if (params.get('autostart') === '1') {
       if (!activeUserId) {
@@ -55,6 +65,27 @@ function AutoStartWatcher() {
       }
     }
   }, [location.search, location.pathname, activeUserId, loginAsUser, navigate]);
+
+  return null;
+}
+
+function SessionHydrator() {
+  const activeUserId = useAppStore((s) => s.activeUserId);
+  const syncFromBackend = useAppStore((s) => s.syncFromBackend);
+
+  useEffect(() => {
+    if (activeUserId && !getAccessToken()) {
+      ayoApi
+        .refresh()
+        .then((session) => {
+          setAccessToken(session.accessToken);
+          return syncFromBackend();
+        })
+        .catch(() => {
+          // Refresh cookie absent/expired; keep local or require login on next protected action
+        });
+    }
+  }, [activeUserId, syncFromBackend]);
 
   return null;
 }
@@ -110,6 +141,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AutoStartWatcher />
+      <SessionHydrator />
       <ToastContainer />
       <Routes>
         <Route path="/" element={<RootRedirect />} />
@@ -528,6 +560,46 @@ export default function App() {
             element={
               <PermissionGuard permission="settings.manage" asPage>
                 <AdminSettingsPage section="company" />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="iam/directory"
+            element={
+              <PermissionGuard permission="iam.identities.view" asPage>
+                <IamIdentityDirectoryPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="iam/authorization"
+            element={
+              <PermissionGuard permission="iam.authorization.view" asPage>
+                <IamAuthorizationPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="iam/auth"
+            element={
+              <PermissionGuard permission="iam.auth.manage" asPage>
+                <IamAuthSecurityPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="iam/governance"
+            element={
+              <PermissionGuard permission="iam.governance.view" asPage>
+                <IamAppsAndGovernancePage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="iam/provisioning-physical"
+            element={
+              <PermissionGuard permission="iam.provisioning.manage" asPage>
+                <IamProvisioningAndPhysicalPage />
               </PermissionGuard>
             }
           />

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, MonitorSmartphone, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Fingerprint, MonitorSmartphone, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../core/state/useAppStore';
+import { ayoApi, setAccessToken } from '../../services/api/apiClient';
+import { base64UrlToBuffer, bufferToBase64Url } from '../../lib/webauthn';
 import { t } from '../../core/localization/i18n';
 import { BrandLogo } from '../../shared/components/BrandLogo';
 import { Button, inputClassName, labelClassName } from '../../shared/components/UI';
@@ -9,7 +11,7 @@ import { Button, inputClassName, labelClassName } from '../../shared/components/
 export function LoginPage() {
   const navigate = useNavigate();
   const domain = useAppStore((s) => s.domain);
-  const loginByEmail = useAppStore((s) => s.loginByEmail);
+  const loginWithBackend = useAppStore((s) => s.loginWithBackend);
   const loginAsUser = useAppStore((s) => s.loginAsUser);
   const language = useAppStore((s) => s.language);
   const setLanguage = useAppStore((s) => s.setLanguage);
@@ -17,21 +19,90 @@ export function LoginPage() {
   const [email, setEmail] = useState('camille.laurent@vespera-demo.example');
   const [password, setPassword] = useState('demo-enterprise-2026');
   const [showPwd, setShowPwd] = useState(false);
+  const [mfaStep, setMfaStep] = useState(false);
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!email.trim() || !password.trim()) {
-      setError('Veuillez saisir un e-mail et un mot de passe de démonstration.');
+      setError('Veuillez saisir un e-mail et un mot de passe.');
       return;
     }
-    const res = loginByEmail(email);
+    if (mfaStep) {
+      if (!useRecovery && !totpCode.trim()) {
+        setError('Veuillez saisir le code TOTP à 6 chiffres.');
+        return;
+      }
+      if (useRecovery && !recoveryCode.trim()) {
+        setError('Veuillez saisir un code de récupération.');
+        return;
+      }
+    }
+    const res = await loginWithBackend(
+      email,
+      password,
+      mfaStep && !useRecovery ? totpCode.trim() : undefined,
+      mfaStep && useRecovery ? recoveryCode.trim() : undefined
+    );
     if (!res.ok) {
+      if (res.error?.includes('MFA_REQUIRED')) {
+        setMfaStep(true);
+        setError(null);
+        return;
+      }
       setError(res.error || 'Connexion refusée.');
       return;
     }
     navigate('/app/dashboard');
+  };
+
+  const handlePasskeyLogin = async () => {
+    setError(null);
+    if (!email.trim()) {
+      setError('Saisissez votre e-mail pour vous connecter par Passkey.');
+      return;
+    }
+    if (!window.PublicKeyCredential) {
+      setError('WebAuthn / Passkeys non supporté par ce navigateur.');
+      return;
+    }
+    try {
+      const { challengeId, options } = await ayoApi.beginPasskeyLogin(email);
+      const publicKey: PublicKeyCredentialRequestOptions = {
+        ...options,
+        challenge: base64UrlToBuffer(options.challenge),
+        allowCredentials: (options.allowCredentials || []).map((c: any) => ({
+          ...c,
+          id: base64UrlToBuffer(c.id),
+        })),
+      };
+      const cred = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
+      if (!cred) throw new Error('Authentification Passkey annulée.');
+      const response = cred.response as AuthenticatorAssertionResponse;
+      const session = await ayoApi.completePasskeyLogin({
+        challengeId,
+        assertionResponse: {
+          id: cred.id,
+          rawId: bufferToBase64Url(cred.rawId),
+          type: cred.type,
+          clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+          response: {
+            authenticatorData: bufferToBase64Url(response.authenticatorData),
+            clientDataJSON: bufferToBase64Url(response.clientDataJSON),
+            signature: bufferToBase64Url(response.signature),
+            userHandle: response.userHandle ? bufferToBase64Url(response.userHandle) : null,
+          },
+        },
+      });
+      await useAppStore.getState().applyBackendSession(session);
+      navigate('/app/dashboard');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Échec de connexion par Passkey.');
+    }
   };
 
   const quickUsers = domain.users.slice(0, 6);
@@ -138,24 +209,97 @@ export function LoginPage() {
               </div>
             </div>
 
+            {mfaStep && (
+              <div className="p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/40 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" />
+                    {useRecovery ? 'Code de récupération MFA' : 'Vérification MFA (TOTP)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseRecovery((v) => !v);
+                      setError(null);
+                    }}
+                    className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
+                  >
+                    {useRecovery ? 'Utiliser un code TOTP' : 'Utiliser un code de récupération'}
+                  </button>
+                </div>
+                {!useRecovery ? (
+                  <input
+                    id="login-totp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={8}
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    placeholder="Code à 6 chiffres (ex. 123456)"
+                    className={inputClassName}
+                  />
+                ) : (
+                  <input
+                    id="login-recovery"
+                    type="text"
+                    value={recoveryCode}
+                    onChange={(e) => setRecoveryCode(e.target.value)}
+                    placeholder="Code de récupération à usage unique"
+                    className={inputClassName}
+                  />
+                )}
+              </div>
+            )}
+
             {error && (
               <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
                 {error}
               </p>
             )}
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="w-full"
-              icon={<ArrowRight className="w-4 h-4" />}
-            >
-              {t('login.submit', language)}
-            </Button>
+            <div className="flex gap-2">
+              {mfaStep && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="lg"
+                  onClick={() => {
+                    setMfaStep(false);
+                    setTotpCode('');
+                    setRecoveryCode('');
+                    setError(null);
+                  }}
+                >
+                  Retour
+                </Button>
+              )}
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                icon={<ArrowRight className="w-4 h-4" />}
+              >
+                {mfaStep ? 'Vérifier et se connecter' : t('login.submit', language)}
+              </Button>
+            </div>
+            {!mfaStep && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                className="w-full"
+                icon={<Fingerprint className="w-4 h-4" />}
+                onClick={() => void handlePasskeyLogin()}
+              >
+                Se connecter avec une Passkey (FIDO2)
+              </Button>
+            )}
           </form>
 
-          {/* Quick Role Demo Access */}
+          {/* Quick Role Demo Access — strictly Dev + explicit opt-in only */}
+          {import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_QUICK_LOGIN === 'true' && (
           <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5">
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               {t('login.quickRole', language)}
@@ -187,11 +331,12 @@ export function LoginPage() {
               })}
             </div>
           </div>
+          )}
 
           {/* Kiosk Entry */}
           <div className="pt-2 flex items-center justify-between gap-3">
             <span className="text-xs text-slate-400">
-              Persistance locale uniquement
+              Authentification sécurisée JWT
             </span>
             <Button
               variant="outline"

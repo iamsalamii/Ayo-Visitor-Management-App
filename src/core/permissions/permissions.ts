@@ -24,6 +24,18 @@ export const ALL_PERMISSIONS: { key: Permission; group: string; labelFr: string;
   { key: 'users.manage', group: 'Admin', labelFr: 'Gérer les utilisateurs', labelEn: 'Manage users' },
   { key: 'roles.manage', group: 'Admin', labelFr: 'Gérer les rôles', labelEn: 'Manage roles' },
   { key: 'settings.manage', group: 'Admin', labelFr: 'Configurer la plateforme', labelEn: 'Manage settings' },
+  { key: 'iam.identities.view', group: 'IAM', labelFr: 'Consulter les identités IAM', labelEn: 'View IAM identities' },
+  { key: 'iam.identities.manage', group: 'IAM', labelFr: 'Gérer les identités IAM', labelEn: 'Manage IAM identities' },
+  { key: 'iam.directory.manage', group: 'IAM', labelFr: 'Gérer l’annuaire organisationnel', labelEn: 'Manage org directory' },
+  { key: 'iam.accounts.manage', group: 'IAM', labelFr: 'Gérer les comptes IAM', labelEn: 'Manage IAM accounts' },
+  { key: 'iam.authorization.view', group: 'IAM', labelFr: 'Consulter les politiques IAM', labelEn: 'View IAM policies' },
+  { key: 'iam.authorization.manage', group: 'IAM', labelFr: 'Gérer les politiques & groupes IAM', labelEn: 'Manage IAM policies & groups' },
+  { key: 'iam.auth.manage', group: 'IAM', labelFr: 'Gérer MFA, Sessions & Clients OIDC', labelEn: 'Manage MFA, Sessions & OIDC' },
+  { key: 'iam.apps.manage', group: 'IAM', labelFr: 'Gérer le catalogue Applications', labelEn: 'Manage Applications catalog' },
+  { key: 'iam.governance.view', group: 'IAM', labelFr: 'Consulter la gouvernance IGA', labelEn: 'View IGA governance' },
+  { key: 'iam.governance.manage', group: 'IAM', labelFr: 'Gérer demandes, SoD & certifications', labelEn: 'Manage IGA, SoD & certifications' },
+  { key: 'iam.provisioning.manage', group: 'IAM', labelFr: 'Gérer Provisionnement & SCIM 2.0', labelEn: 'Manage Provisioning & SCIM 2.0' },
+  { key: 'iam.physical.manage', group: 'IAM', labelFr: 'Gérer Accès Physiques & Portes', labelEn: 'Manage Physical Access Points' },
 ];
 
 export const DEFAULT_ROLES: Role[] = [
@@ -72,6 +84,9 @@ export const DEFAULT_ROLES: Role[] = [
       'incidents.manage',
       'reports.view',
       'reports.export',
+      'iam.identities.view',
+      'iam.authorization.view',
+      'iam.governance.view',
     ],
   },
   {
@@ -112,6 +127,9 @@ export const DEFAULT_ROLES: Role[] = [
       'incidents.manage',
       'reports.view',
       'reports.export',
+      'iam.identities.view',
+      'iam.authorization.view',
+      'iam.governance.view',
     ],
   },
   {
@@ -147,7 +165,7 @@ export const DEFAULT_ROLES: Role[] = [
     description: 'Consultation des historiques, journaux de sécurité et rapports sans modification.',
     descriptionEn: 'Read-only access to histories, security logs, and reports.',
     isSystem: true,
-    permissions: ['visitors.view', 'visits.view', 'sites.view', 'security.view', 'reports.view', 'reports.export'],
+    permissions: ['visitors.view', 'visits.view', 'sites.view', 'security.view', 'reports.view', 'reports.export', 'iam.identities.view', 'iam.authorization.view', 'iam.governance.view'],
   },
 ];
 

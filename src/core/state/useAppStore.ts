@@ -46,6 +46,8 @@ import {
 } from '../domain/stateMachines';
 import { getAccessibleSiteIds, getRoleName } from '../permissions/permissions';
 import { localStorageRepository } from '../../services/repositories/localStorageAdapter';
+import { ayoApi, getAccessToken, setAccessToken } from '../../services/api/apiClient';
+import { fetchDomainFromBackend } from '../../services/api/syncBridge';
 import { DEMO_NOW_ISO, DEMO_TODAY } from '../../data/seed/seedData';
 
 export interface ToastMessage {
@@ -77,6 +79,9 @@ interface AppStore {
   // Auth & Preferences
   loginAsUser: (userId: string) => void;
   loginByEmail: (email: string) => ActionResult<User>;
+  loginWithBackend: (email: string, password: string, totpCode?: string, recoveryCode?: string) => Promise<ActionResult<User>>;
+  applyBackendSession: (session: any) => Promise<User>;
+  syncFromBackend: () => Promise<void>;
   switchRoleDemo: (roleId: RoleId) => void;
   logout: () => void;
   setActiveSiteId: (siteId: string | 'all') => void;
@@ -96,6 +101,9 @@ interface AppStore {
   createVisitor: (
     payload: Omit<Visitor, 'id' | 'createdAt' | 'updatedAt' | 'notes'> & { initialNote?: string }
   ) => ActionResult<Visitor>;
+  createVisitorAsync: (
+    payload: Omit<Visitor, 'id' | 'createdAt' | 'updatedAt' | 'notes'> & { initialNote?: string }
+  ) => Promise<ActionResult<Visitor>>;
   updateVisitor: (id: string, patch: Partial<Visitor>) => ActionResult;
   archiveVisitor: (id: string) => ActionResult;
   addVisitorNote: (visitorId: string, content: string) => ActionResult;
@@ -150,6 +158,22 @@ interface AppStore {
     immediateCheckIn: boolean;
     notes?: string;
   }) => ActionResult<Visit>;
+  createWalkInVisitAsync: (input: {
+    visitorId: string;
+    hostEmployeeId: string;
+    siteId: string;
+    buildingId: string;
+    zoneId?: string;
+    purposeId: string;
+    durationMinutes: number;
+    checkInTime?: string;
+    checkOutTime?: string;
+    badgeId?: string;
+    complianceAccepted: boolean;
+    safetyAccepted: boolean;
+    immediateCheckIn: boolean;
+    notes?: string;
+  }) => Promise<ActionResult<Visit>>;
   performCheckOut: (input: {
     visitId: string;
     badgeReturned: boolean;
@@ -231,6 +255,7 @@ interface AppStore {
   updateVisitPurpose: (id: string, patch: Partial<VisitPurpose>) => void;
   updateWorkflow: (id: string, patch: Partial<WorkflowConfig>) => void;
   createUser: (input: Omit<User, 'id' | 'organizationId'>) => ActionResult<User>;
+  createUserAsync: (input: Omit<User, 'id' | 'organizationId'> & { password?: string }) => Promise<ActionResult<User>>;
   updateUser: (id: string, patch: Partial<User>) => void;
   toggleRolePermission: (roleId: RoleId, permission: User['roleId'] extends never ? never : any) => void;
 }
@@ -272,6 +297,20 @@ export const useAppStore = create<AppStore>((set, get) => {
       kioskSiteId: s.kioskSiteId,
       showDashboardOrganizer: s.showDashboardOrganizer,
     });
+  };
+
+  const syncWithApi = (fn: () => Promise<unknown>, errorTitle: string) => {
+    if (!getAccessToken()) return;
+    fn()
+      .then(() => get().syncFromBackend())
+      .catch((err) => {
+        get().pushToast({
+          type: 'error',
+          title: errorTitle,
+          description: err instanceof Error ? err.message : 'Erreur de synchronisation serveur.',
+        });
+        get().syncFromBackend();
+      });
   };
 
   const currentActor = () => {
@@ -386,6 +425,62 @@ export const useAppStore = create<AppStore>((set, get) => {
       return { ok: true, data: user };
     },
 
+    applyBackendSession: async (session) => {
+      setAccessToken(session.accessToken);
+      const u = session.user;
+      const mappedUser: User = {
+        id: u.id,
+        organizationId: u.organizationId,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        email: u.email,
+        roleId: u.roleId,
+        allowedSiteIds: u.allowedSiteIds || [],
+        allSitesAccess: !!u.allSitesAccess,
+        departmentId: u.departmentId || '',
+        active: true,
+        avatarInitials: u.avatarInitials || 'U',
+        title: u.title || '',
+      };
+      const nextSiteId = mappedUser.allSitesAccess ? 'all' : mappedUser.allowedSiteIds[0] || 'all';
+      set((s) => {
+        const exists = s.domain.users.some((x) => x.id === mappedUser.id);
+        const users = exists
+          ? s.domain.users.map((x) => (x.id === mappedUser.id ? mappedUser : x))
+          : [mappedUser, ...s.domain.users];
+        return {
+          activeUserId: mappedUser.id,
+          activeSiteId: nextSiteId,
+          domain: { ...s.domain, organization: session.organization, users },
+        };
+      });
+      persistPrefs();
+      await get().syncFromBackend();
+      return mappedUser;
+    },
+
+    loginWithBackend: async (email, password, totpCode, recoveryCode) => {
+      try {
+        const session = await ayoApi.login(email, password, totpCode, recoveryCode);
+        const mappedUser = await get().applyBackendSession(session);
+        return { ok: true, data: mappedUser };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Échec de connexion au serveur.',
+        };
+      }
+    },
+
+    syncFromBackend: async () => {
+      try {
+        const hydrated = await fetchDomainFromBackend(get().domain);
+        set((s) => ({ domain: { ...s.domain, ...hydrated } }));
+      } catch {
+        // Ignore if backend is offline
+      }
+    },
+
     switchRoleDemo: (roleId) => {
       const userWithRole = get().domain.users.find((u) => u.roleId === roleId && u.active);
       if (userWithRole) {
@@ -406,6 +501,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     logout: () => {
+      setAccessToken(null);
+      ayoApi.logout().catch(() => {});
       set({ activeUserId: null });
       persistPrefs();
     },
@@ -487,7 +584,24 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.createVisitor(payload), 'Erreur création visiteur');
       return { ok: true, data: newVisitor };
+    },
+
+    createVisitorAsync: async (payload) => {
+      if (!getAccessToken()) {
+        return get().createVisitor(payload);
+      }
+      try {
+        const created = await ayoApi.createVisitor(payload);
+        await get().syncFromBackend();
+        return { ok: true, data: created as Visitor };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Erreur lors de la création du visiteur.',
+        };
+      }
     },
 
     updateVisitor: (id, patch) => {
@@ -512,6 +626,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updateVisitor(id, patch), 'Erreur mise à jour visiteur');
       return { ok: true };
     },
 
@@ -524,6 +639,16 @@ export const useAppStore = create<AppStore>((set, get) => {
           ok: false,
           error: 'Impossible d’archiver un visiteur actuellement présent sur site.',
         };
+      }
+      if (getAccessToken()) {
+        syncWithApi(() => ayoApi.archiveVisitor(id), 'Erreur archivage visiteur');
+        set((s) => ({
+          domain: {
+            ...s.domain,
+            visitors: s.domain.visitors.map((v) => (v.id === id ? { ...v, status: 'Archived' } : v)),
+          },
+        }));
+        return { ok: true };
       }
       return get().updateVisitor(id, { status: 'Archived' });
     },
@@ -552,6 +677,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.addVisitorNote(visitorId, content.trim()), 'Erreur ajout note');
       return { ok: true };
     },
 
@@ -700,6 +826,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.createInvitation(input), 'Erreur création invitation');
       return { ok: true, data: { invitation, visit } };
     },
 
@@ -769,6 +896,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.cancelInvitation(invitationId), 'Erreur annulation invitation');
       return { ok: true };
     },
 
@@ -792,6 +920,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         templateName: inv.templateName,
       });
       if (!res.ok || !res.data) return { ok: false, error: res.error };
+      syncWithApi(() => ayoApi.duplicateInvitation(invitationId), 'Erreur duplication invitation');
       return { ok: true, data: res.data.invitation };
     },
 
@@ -863,6 +992,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.decideApproval(approvalId, decision, reason), 'Erreur décision approbation');
       return { ok: true };
     },
 
@@ -996,6 +1126,13 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.checkIn(visitId, {
+        badgeId,
+        overrideSiteMismatch: !!overrideSiteMismatch,
+        allowWithoutBadge: !!allowWithoutBadge,
+        complianceAccepted: !!complianceAccepted,
+        safetyAccepted: !!safetyAccepted,
+      }), 'Erreur check-in');
       return { ok: true, data: updatedVisit };
     },
 
@@ -1095,6 +1232,11 @@ export const useAppStore = create<AppStore>((set, get) => {
       persistDomain(nextDomain);
       set({ domain: nextDomain });
 
+      if (getAccessToken()) {
+        syncWithApi(() => ayoApi.createWalkIn(input), 'Erreur création visite spontanée');
+        return { ok: true, data: visit };
+      }
+
       if (input.immediateCheckIn && !needsApproval) {
         const ciRes = get().performCheckIn({
           visitId: visit.id,
@@ -1118,6 +1260,22 @@ export const useAppStore = create<AppStore>((set, get) => {
       }
 
       return { ok: true, data: visit };
+    },
+
+    createWalkInVisitAsync: async (input) => {
+      if (!getAccessToken()) {
+        return get().createWalkInVisit(input);
+      }
+      try {
+        const created = await ayoApi.createWalkIn(input);
+        await get().syncFromBackend();
+        return { ok: true, data: created as Visit };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Erreur lors de la création du passage.',
+        };
+      }
     },
 
     performCheckOut: ({ visitId, badgeReturned, badgeCondition = 'Available', checkOutTime, notes }) => {
@@ -1228,6 +1386,11 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.checkOut(visitId, {
+        badgeReturned,
+        badgeCondition,
+        notes,
+      }), 'Erreur check-out');
       return { ok: true, data: updatedVisit };
     },
 
@@ -1280,6 +1443,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.correctCheckOut(visitId, reason.trim()), 'Erreur correction check-out');
       return { ok: true };
     },
 
@@ -1308,6 +1472,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.extendVisit(visitId, extraMinutes), 'Erreur prolongation visite');
       return { ok: true };
     },
 
@@ -1336,6 +1501,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.cancelVisit(visitId, reason), 'Erreur annulation visite');
       return { ok: true };
     },
 
@@ -1513,6 +1679,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.createBadge(input), 'Erreur création badge');
       return { ok: true, data: badge };
     },
 
@@ -1549,6 +1716,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.updateBadgeStatus(badgeId, nextStatus, notes), 'Erreur statut badge');
       return { ok: true };
     },
 
@@ -1561,6 +1729,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updateBadgeTemplate(id, get().domain.badgeTemplates.find((t) => t.id === id) ?? patch), 'Erreur modèle badge');
       return { ok: true };
     },
 
@@ -1582,6 +1751,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.createEmployee(input), 'Erreur création collaborateur');
       return { ok: true, data: emp };
     },
 
@@ -1594,6 +1764,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updateEmployee(id, get().domain.employees.find((e) => e.id === id) ?? patch), 'Erreur mise à jour collaborateur');
       return { ok: true };
     },
 
@@ -1608,6 +1779,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.createSite(input), 'Erreur création site');
       return { ok: true, data: site };
     },
 
@@ -1620,6 +1792,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updateSite(id, get().domain.sites.find((st) => st.id === id) ?? patch), 'Erreur mise à jour site');
       return { ok: true };
     },
 
@@ -1636,6 +1809,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.deleteSite(id), 'Erreur suppression site');
       return { ok: true };
     },
 
@@ -1648,6 +1822,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const nextDomain = { ...s.domain, buildings: [...s.domain.buildings, bld] };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.createBuilding(input), 'Erreur création bâtiment');
       return { ok: true, data: bld };
     },
 
@@ -1662,6 +1837,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const nextDomain = { ...s.domain, buildings: s.domain.buildings.filter((b) => b.id !== id) };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.deleteBuilding(id), 'Erreur suppression bâtiment');
       return { ok: true };
     },
 
@@ -1674,6 +1850,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const nextDomain = { ...s.domain, floors: [...s.domain.floors, floor] };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.createFloor(input), 'Erreur création étage');
       return { ok: true, data: floor };
     },
 
@@ -1686,6 +1863,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const nextDomain = { ...s.domain, zones: [...s.domain.zones, zone] };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.createZone(input), 'Erreur création zone');
       return { ok: true, data: zone };
     },
 
@@ -1696,6 +1874,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.createDesk(input), 'Erreur création comptoir');
       return { ok: true, data: desk };
     },
 
@@ -1744,6 +1923,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.createRestriction(input), 'Erreur création restriction');
       return { ok: true, data: rst };
     },
 
@@ -1769,6 +1949,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.toggleRestriction(id), 'Erreur bascule restriction');
       return { ok: true };
     },
 
@@ -1816,6 +1997,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.createIncident(input), 'Erreur création incident');
       return { ok: true, data: inc };
     },
 
@@ -1852,6 +2034,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       };
       persistDomain(nextDomain);
       set({ domain: nextDomain });
+      syncWithApi(() => ayoApi.transitionIncident(id, nextStatus, note), 'Erreur transition incident');
       return { ok: true };
     },
 
@@ -1864,6 +2047,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.markNotificationRead(id, read), 'Erreur notification');
     },
 
     markAllNotificationsRead: () => {
@@ -1875,6 +2059,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.markAllNotificationsRead(), 'Erreur notifications');
     },
 
     updateCompanySettings: (patch) => {
@@ -1883,6 +2068,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updateCompanySettings(get().domain.companySettings), 'Erreur paramètres société');
     },
 
     updatePrivacySettings: (patch) => {
@@ -1891,6 +2077,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updatePrivacySettings(get().domain.privacySettings), 'Erreur paramètres confidentialité');
     },
 
     updateNotificationPreferences: (patch) => {
@@ -1902,6 +2089,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updateNotificationPreferences(get().domain.notificationPreferences), 'Erreur préférences notifications');
     },
 
     createVisitorType: (input) => {
@@ -1911,6 +2099,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.createVisitorType(input), 'Erreur création type visiteur');
       return { ok: true, data: vt };
     },
 
@@ -1923,6 +2112,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updateVisitorType(id, get().domain.visitorTypes.find((t) => t.id === id) ?? patch), 'Erreur mise à jour type visiteur');
     },
 
     createVisitPurpose: (input) => {
@@ -1932,6 +2122,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.createVisitPurpose(input), 'Erreur création motif');
       return { ok: true, data: pur };
     },
 
@@ -1944,6 +2135,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updateVisitPurpose(id, get().domain.visitPurposes.find((p) => p.id === id) ?? patch), 'Erreur mise à jour motif');
     },
 
     updateWorkflow: (id, patch) => {
@@ -1962,6 +2154,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.updateWorkflow(id, get().domain.workflows.find((w) => w.id === id) ?? patch), 'Erreur workflow');
     },
 
     createUser: (input) => {
@@ -1971,7 +2164,29 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.createUser({ ...input, password: 'TempChangeMe!2026' }), 'Erreur création utilisateur');
       return { ok: true, data: u };
+    },
+
+    createUserAsync: async (input) => {
+      if (!getAccessToken()) {
+        const { password: _password, ...offlineInput } = input;
+        return get().createUser(offlineInput);
+      }
+      try {
+        const { password, ...rest } = input;
+        const created = await ayoApi.createUser({
+          ...rest,
+          password: password?.trim() || 'TempChangeMe!2026',
+        });
+        await get().syncFromBackend();
+        return { ok: true, data: created as User };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Erreur lors de la création de l’utilisateur.',
+        };
+      }
     },
 
     updateUser: (id, patch) => {
@@ -1983,6 +2198,8 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      const updatedUser = get().domain.users.find((u) => u.id === id);
+      if (updatedUser) syncWithApi(() => ayoApi.updateUser(id, updatedUser), 'Erreur mise à jour utilisateur');
     },
 
     toggleRolePermission: (roleId, permission) => {
@@ -2001,6 +2218,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         persistDomain(nextDomain);
         return { domain: nextDomain };
       });
+      syncWithApi(() => ayoApi.toggleRolePermission(roleId, permission), 'Erreur permission rôle');
     },
   };
 });

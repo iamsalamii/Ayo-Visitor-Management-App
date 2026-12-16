@@ -6,6 +6,8 @@ import { useAppStore } from '../../core/state/useAppStore';
 import {
   Button,
   Card,
+  ErrorBanner,
+  Modal,
   PageHeader,
   Select,
   StatusLabel,
@@ -42,12 +44,54 @@ export function AdminSettingsPage({
   const updateVisitPurpose = useAppStore((s) => s.updateVisitPurpose);
   const updateWorkflow = useAppStore((s) => s.updateWorkflow);
   const toggleRolePermission = useAppStore((s) => s.toggleRolePermission);
+  const createUserAsync = useAppStore((s) => s.createUserAsync);
   const updateUser = useAppStore((s) => s.updateUser);
+  const activeUserId = useAppStore((s) => s.activeUserId);
   const pushToast = useAppStore((s) => s.pushToast);
 
   const [selectedRoleId, setSelectedRoleId] = useState<RoleId>('receptionist');
   const [newTypeName, setNewTypeName] = useState('');
   const [newPurposeName, setNewPurposeName] = useState('');
+
+  const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [createUserError, setCreateUserError] = useState<string | null>(null);
+  const [userForm, setUserForm] = useState<{
+    firstName: string;
+    lastName: string;
+    email: string;
+    title: string;
+    password: string;
+    roleId: RoleId;
+    departmentId: string;
+    allSitesAccess: boolean;
+    allowedSiteIds: string[];
+  }>({
+    firstName: '',
+    lastName: '',
+    email: '',
+    title: '',
+    password: '',
+    roleId: 'receptionist',
+    departmentId: domain.departments[0]?.id || 'dept-ops',
+    allSitesAccess: true,
+    allowedSiteIds: [],
+  });
+
+  const resetUserForm = () => {
+    setUserForm({
+      firstName: '',
+      lastName: '',
+      email: '',
+      title: '',
+      password: '',
+      roleId: 'receptionist',
+      departmentId: domain.departments[0]?.id || 'dept-ops',
+      allSitesAccess: true,
+      allowedSiteIds: [],
+    });
+    setCreateUserError(null);
+  };
 
   if (section === 'roles') {
     const activeRole = domain.roles.find((r) => r.id === selectedRoleId) || domain.roles[0];
@@ -120,11 +164,76 @@ export function AdminSettingsPage({
   }
 
   if (section === 'users') {
+    const activeUser = domain.users.find((u) => u.id === activeUserId);
+    const assignableRoles = domain.roles.filter(
+      (r) => r.id !== 'super_admin' || activeUser?.roleId === 'super_admin'
+    );
+
+    const handleCreateUser = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setCreateUserError(null);
+
+      if (!userForm.firstName.trim() || !userForm.lastName.trim() || !userForm.email.trim()) {
+        setCreateUserError('Prénom, nom et e-mail sont obligatoires.');
+        return;
+      }
+      if (userForm.password.trim() && userForm.password.trim().length < 8) {
+        setCreateUserError('Le mot de passe doit contenir au moins 8 caractères.');
+        return;
+      }
+      if (!userForm.allSitesAccess && userForm.allowedSiteIds.length === 0) {
+        setCreateUserError('Sélectionnez au moins un site ou activez l’accès à tous les sites.');
+        return;
+      }
+
+      setCreatingUser(true);
+      const initials = `${userForm.firstName.trim()[0] || 'U'}${userForm.lastName.trim()[0] || 'S'}`.toUpperCase();
+      const res = await createUserAsync({
+        firstName: userForm.firstName.trim(),
+        lastName: userForm.lastName.trim(),
+        email: userForm.email.trim().toLowerCase(),
+        title: userForm.title.trim() || 'Collaborateur',
+        password: userForm.password.trim() || undefined,
+        roleId: userForm.roleId,
+        departmentId: userForm.departmentId || domain.departments[0]?.id || 'dept-ops',
+        allSitesAccess: userForm.allSitesAccess,
+        allowedSiteIds: userForm.allSitesAccess ? [] : userForm.allowedSiteIds,
+        active: true,
+        avatarInitials: initials,
+      });
+      setCreatingUser(false);
+
+      if (!res.ok) {
+        setCreateUserError(res.error || 'Impossible de créer l’utilisateur.');
+        return;
+      }
+
+      pushToast({
+        type: 'success',
+        title: 'Utilisateur créé',
+        description: `${userForm.firstName.trim()} ${userForm.lastName.trim()} (${userForm.email.trim().toLowerCase()})`,
+      });
+      setCreateUserOpen(false);
+      resetUserForm();
+    };
+
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Utilisateurs back-office (Démo)"
-          subtitle="Gérez les comptes simulés, leurs rôles et leurs sites autorisés."
+          title="Utilisateurs back-office"
+          subtitle="Gérez les comptes, leurs rôles et leurs sites autorisés."
+          actions={
+            <Button
+              variant="primary"
+              icon={<Plus className="w-4 h-4" />}
+              onClick={() => {
+                resetUserForm();
+                setCreateUserOpen(true);
+              }}
+            >
+              Nouvel utilisateur
+            </Button>
+          }
         />
         <Card>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -163,6 +272,194 @@ export function AdminSettingsPage({
             ))}
           </div>
         </Card>
+
+        <Modal
+          open={createUserOpen}
+          onClose={() => {
+            if (!creatingUser) {
+              setCreateUserOpen(false);
+              resetUserForm();
+            }
+          }}
+          title="Nouvel utilisateur back-office"
+          subtitle="Créez un compte opérateur ou administrateur et attribuez-lui son rôle et ses sites."
+        >
+          <form onSubmit={handleCreateUser} className="space-y-4">
+            {createUserError && <ErrorBanner message={createUserError} />}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className={labelClassName} htmlFor="new-user-firstname">
+                  Prénom *
+                </label>
+                <input
+                  id="new-user-firstname"
+                  type="text"
+                  required
+                  value={userForm.firstName}
+                  onChange={(e) => setUserForm((f) => ({ ...f, firstName: e.target.value }))}
+                  placeholder="ex. Claire"
+                  className={inputClassName}
+                />
+              </div>
+              <div>
+                <label className={labelClassName} htmlFor="new-user-lastname">
+                  Nom *
+                </label>
+                <input
+                  id="new-user-lastname"
+                  type="text"
+                  required
+                  value={userForm.lastName}
+                  onChange={(e) => setUserForm((f) => ({ ...f, lastName: e.target.value }))}
+                  placeholder="ex. Moreau"
+                  className={inputClassName}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className={labelClassName} htmlFor="new-user-email">
+                  E-mail professionnel *
+                </label>
+                <input
+                  id="new-user-email"
+                  type="email"
+                  required
+                  value={userForm.email}
+                  onChange={(e) => setUserForm((f) => ({ ...f, email: e.target.value }))}
+                  placeholder="claire.moreau@vespera.io"
+                  className={inputClassName}
+                />
+              </div>
+              <div>
+                <label className={labelClassName} htmlFor="new-user-title">
+                  Fonction / Poste
+                </label>
+                <input
+                  id="new-user-title"
+                  type="text"
+                  value={userForm.title}
+                  onChange={(e) => setUserForm((f) => ({ ...f, title: e.target.value }))}
+                  placeholder="ex. Chargée d’accueil"
+                  className={inputClassName}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className={labelClassName} htmlFor="new-user-role">
+                  Rôle *
+                </label>
+                <Select
+                  id="new-user-role"
+                  value={userForm.roleId}
+                  onChange={(e) => setUserForm((f) => ({ ...f, roleId: e.target.value as RoleId }))}
+                >
+                  {assignableRoles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {language === 'fr' ? r.name : r.nameEn}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className={labelClassName} htmlFor="new-user-dept">
+                  Département
+                </label>
+                <Select
+                  id="new-user-dept"
+                  value={userForm.departmentId}
+                  onChange={(e) => setUserForm((f) => ({ ...f, departmentId: e.target.value }))}
+                >
+                  {domain.departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {language === 'fr' ? d.name : d.nameEn}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+
+            <div>
+              <label className={labelClassName} htmlFor="new-user-password">
+                Mot de passe initial
+              </label>
+              <input
+                id="new-user-password"
+                type="password"
+                value={userForm.password}
+                onChange={(e) => setUserForm((f) => ({ ...f, password: e.target.value }))}
+                placeholder="Laisser vide pour TempChangeMe!2026 (min. 8 car.)"
+                className={inputClassName}
+              />
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={userForm.allSitesAccess}
+                  onChange={(e) =>
+                    setUserForm((f) => ({
+                      ...f,
+                      allSitesAccess: e.target.checked,
+                      allowedSiteIds: e.target.checked ? [] : f.allowedSiteIds,
+                    }))
+                  }
+                />
+                Accès à tous les sites de l’organisation
+              </label>
+
+              {!userForm.allSitesAccess && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
+                  {domain.sites.map((site) => {
+                    const checked = userForm.allowedSiteIds.includes(site.id);
+                    return (
+                      <label
+                        key={site.id}
+                        className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            setUserForm((f) => ({
+                              ...f,
+                              allowedSiteIds: e.target.checked
+                                ? [...f.allowedSiteIds, site.id]
+                                : f.allowedSiteIds.filter((id) => id !== site.id),
+                            }));
+                          }}
+                        />
+                        {site.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={creatingUser}
+                onClick={() => {
+                  setCreateUserOpen(false);
+                  resetUserForm();
+                }}
+              >
+                Annuler
+              </Button>
+              <Button type="submit" variant="primary" disabled={creatingUser}>
+                {creatingUser ? 'Création...' : 'Créer l’utilisateur'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
       </div>
     );
   }

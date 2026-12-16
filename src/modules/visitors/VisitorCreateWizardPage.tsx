@@ -8,9 +8,11 @@ import {
   getCurrentTimeHm,
 } from '../../core/domain/stateMachines';
 import { PHONE_COUNTRY_CODES } from '../../core/localization/i18n';
+import { Visitor } from '../../core/domain/types';
 import { useAppStore } from '../../core/state/useAppStore';
 import { DEMO_TODAY } from '../../data/seed/seedData';
 import { usePermissions } from '../../shared/hooks/usePermissions';
+import { executeVisitorAndOptionalWalkIn } from './visitorWalkInFlow';
 import {
   Button,
   Card,
@@ -25,8 +27,8 @@ export function VisitorCreateWizardPage() {
   const { accessibleSites } = usePermissions();
   const domain = useAppStore((s) => s.domain);
   const activeSiteId = useAppStore((s) => s.activeSiteId);
-  const createVisitor = useAppStore((s) => s.createVisitor);
-  const createWalkInVisit = useAppStore((s) => s.createWalkInVisit);
+  const createVisitorAsync = useAppStore((s) => s.createVisitorAsync);
+  const createWalkInVisitAsync = useAppStore((s) => s.createWalkInVisitAsync);
   const pushToast = useAppStore((s) => s.pushToast);
 
   const defaultSiteId =
@@ -61,6 +63,8 @@ export function VisitorCreateWizardPage() {
   const [documentRef, setDocumentRef] = useState('');
 
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [createdVisitor, setCreatedVisitor] = useState<Visitor | null>(null);
 
   const availableBadges = useMemo(
     () => domain.badges.filter((b) => b.siteId === siteId && b.status === 'Available'),
@@ -84,8 +88,9 @@ export function VisitorCreateWizardPage() {
     };
   }, [recordVisitNow, arrivalTime, departureTime]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError(null);
 
     if (!firstName.trim() || !lastName.trim() || !phone.trim()) {
@@ -101,67 +106,84 @@ export function VisitorCreateWizardPage() {
       return;
     }
 
-    const visRes = createVisitor({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: email.trim(),
-      phoneCountryCode,
-      phone: phone.trim(),
-      organization: organization.trim(),
-      jobTitle: jobTitle.trim(),
-      visitorTypeId,
-      documentType,
-      documentRef: documentRef.trim() || undefined,
-      status: 'Active',
-      preferredLanguage: 'fr',
-    });
-
-    if (!visRes.ok || !visRes.data) {
-      setError(visRes.error || 'Erreur lors de l’enregistrement du visiteur.');
-      return;
-    }
-
-    if (recordVisitNow) {
+    setIsSubmitting(true);
+    try {
       const bld = domain.buildings.find((b) => b.siteId === siteId);
-      const visitRes = createWalkInVisit({
-        visitorId: visRes.data.id,
-        hostEmployeeId: hostEmployeeId || domain.employees.find((emp) => emp.isHost)?.id || '',
-        siteId,
-        buildingId: bld?.id || '',
-        purposeId,
-        durationMinutes: 60,
-        checkInTime: arrivalTime,
-        checkOutTime: departureTime.trim() || undefined,
-        badgeId: !departureTime.trim() && badgeId ? badgeId : undefined,
-        complianceAccepted: true,
-        safetyAccepted: true,
-        immediateCheckIn: true,
-        notes: 'Enregistrement rapide visiteur à pied.',
+      const flowRes = await executeVisitorAndOptionalWalkIn({
+        visitorPayload: {
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          email: email.trim(),
+          phoneCountryCode,
+          phone: phone.trim(),
+          organization: organization.trim(),
+          jobTitle: jobTitle.trim(),
+          visitorTypeId,
+          documentType,
+          documentRef: documentRef.trim() || undefined,
+          status: 'Active',
+          preferredLanguage: 'fr',
+        },
+        recordVisitNow,
+        existingCreatedVisitor: createdVisitor,
+        createVisitor: createVisitorAsync,
+        createWalkInVisit: createWalkInVisitAsync,
+        buildWalkInPayload: (definitiveVisitorId) => ({
+          visitorId: definitiveVisitorId,
+          hostEmployeeId: hostEmployeeId || domain.employees.find((emp) => emp.isHost)?.id || '',
+          siteId,
+          buildingId: bld?.id || '',
+          purposeId,
+          durationMinutes: 60,
+          checkInTime: arrivalTime,
+          checkOutTime: departureTime.trim() || undefined,
+          badgeId: !departureTime.trim() && badgeId ? badgeId : undefined,
+          complianceAccepted: true,
+          safetyAccepted: true,
+          immediateCheckIn: true,
+          notes: 'Enregistrement rapide visiteur à pied.',
+        }),
       });
 
-      if (!visitRes.ok || !visitRes.data) {
-        setError(visitRes.error || 'Visiteur créé, mais erreur lors de l’enregistrement du passage.');
+      if (!flowRes.ok || !flowRes.visitor) {
+        if (flowRes.partialFailure && flowRes.visitor) {
+          setCreatedVisitor(flowRes.visitor);
+          setError(
+            `${flowRes.error} Le visiteur (${flowRes.visitor.firstName} ${flowRes.visitor.lastName}) est bien enregistré ; vous pouvez réessayer l’enregistrement du passage sans créer de doublon.`
+          );
+          pushToast({
+            type: 'warning',
+            title: 'Visiteur enregistré, passage échoué',
+            description: flowRes.error,
+          });
+        } else {
+          setError(flowRes.error || 'Erreur lors de l’enregistrement du visiteur.');
+        }
         return;
       }
 
-      pushToast({
-        type: 'success',
-        title: departureTime.trim()
-          ? 'Visiteur et passage complet enregistrés'
-          : 'Visiteur enregistré comme présent',
-        description: departureTime.trim()
-          ? `${visRes.data.firstName} ${visRes.data.lastName} · ${arrivalTime} → ${departureTime} (${timeValidation.durationLabel})`
-          : `${visRes.data.firstName} ${visRes.data.lastName} · Arrivée à ${arrivalTime}`,
-      });
-    } else {
-      pushToast({
-        type: 'success',
-        title: 'Fiche visiteur enregistrée',
-        description: `${visRes.data.firstName} ${visRes.data.lastName} a été ajouté(e) au répertoire.`,
-      });
-    }
+      if (recordVisitNow && flowRes.visit) {
+        pushToast({
+          type: 'success',
+          title: departureTime.trim()
+            ? 'Visiteur et passage complet enregistrés'
+            : 'Visiteur enregistré comme présent',
+          description: departureTime.trim()
+            ? `${flowRes.visitor.firstName} ${flowRes.visitor.lastName} · ${arrivalTime} → ${departureTime} (${timeValidation.durationLabel})`
+            : `${flowRes.visitor.firstName} ${flowRes.visitor.lastName} · Arrivée à ${arrivalTime}`,
+        });
+      } else {
+        pushToast({
+          type: 'success',
+          title: 'Fiche visiteur enregistrée',
+          description: `${flowRes.visitor.firstName} ${flowRes.visitor.lastName} a été ajouté(e) au répertoire.`,
+        });
+      }
 
-    navigate(`/app/visitors/${visRes.data.id}`);
+      navigate(`/app/visitors/${flowRes.visitor.id}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -522,6 +544,7 @@ export function VisitorCreateWizardPage() {
               type="submit"
               variant="primary"
               size="lg"
+              disabled={isSubmitting}
               icon={<CheckCircle2 className="w-4 h-4" />}
             >
               {recordVisitNow && departureTime.trim()

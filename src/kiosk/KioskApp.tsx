@@ -15,6 +15,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { PHONE_COUNTRY_CODES, t } from '../core/localization/i18n';
 import { useAppStore } from '../core/state/useAppStore';
+import { ApiError, ayoApi } from '../services/api/apiClient';
 import { DEMO_TODAY } from '../data/seed/seedData';
 import { BrandLogo } from '../shared/components/BrandLogo';
 import { Button, Select } from '../shared/components/UI';
@@ -122,14 +123,19 @@ export function KioskApp() {
     navigate('/kiosk');
   };
 
-  const handleRequestAssistance = () => {
+  const handleRequestAssistance = async () => {
+    try {
+      await ayoApi.kioskAssistance(currentSite.id);
+    } catch {
+      // Continue showing front-desk guidance even if offline
+    }
     setDraft((d) => ({
       ...d,
       resultStatus: 'assistance',
       resultMessage:
         language === 'fr'
-          ? 'Un agent d’accueil a été alerté (simulation). Veuillez patienter quelques instants à la réception.'
-          : 'A front-desk receptionist has been notified (simulation). Please wait briefly at reception.',
+          ? 'Un agent d’accueil a été alerté. Veuillez patienter quelques instants à la réception.'
+          : 'A front-desk receptionist has been notified. Please wait briefly at reception.',
     }));
     pushToast({
       type: 'info',
@@ -139,12 +145,33 @@ export function KioskApp() {
     navigate('/kiosk/confirmation');
   };
 
-  const handleVerifyInvitation = () => {
+  const handleVerifyInvitation = async () => {
     setError(null);
-    const code = draft.invitationCode.trim().toLowerCase();
+    const rawCode = draft.invitationCode.trim();
+    const code = rawCode.toLowerCase();
     if (!code) {
       setError(language === 'fr' ? 'Veuillez saisir votre code invitation.' : 'Please enter your invitation code.');
       return;
+    }
+    try {
+      const apiRes = await ayoApi.kioskVerifyCode(currentSite.id, rawCode);
+      if (apiRes.status === 'valid') {
+        navigate('/kiosk/compliance?mode=invitation');
+        return;
+      }
+      setDraft((d) => ({
+        ...d,
+        resultStatus: apiRes.status,
+        resultCode: apiRes.invitationCode,
+        resultMessage: apiRes.message,
+      }));
+      navigate('/kiosk/confirmation');
+      return;
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+        return;
+      }
     }
     const inv = domain.invitations.find(
       (i) => i.code.toLowerCase() === code || i.qrToken.toLowerCase() === code
@@ -182,7 +209,28 @@ export function KioskApp() {
     navigate('/kiosk/compliance?mode=invitation');
   };
 
-  const handleCompleteInvitationCheckIn = () => {
+  const handleCompleteInvitationCheckIn = async () => {
+    try {
+      const apiRes = await ayoApi.kioskCheckIn(currentSite.id, draft.invitationCode.trim());
+      setDraft((d) => ({
+        ...d,
+        resultStatus: apiRes.status as any,
+        resultCode: apiRes.visitCode,
+        resultMessage: apiRes.message,
+      }));
+      navigate('/kiosk/confirmation');
+      return;
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setDraft((d) => ({
+          ...d,
+          resultStatus: 'assistance',
+          resultMessage: err.message,
+        }));
+        navigate('/kiosk/confirmation');
+        return;
+      }
+    }
     const inv = domain.invitations.find(
       (i) =>
         i.code.toLowerCase() === draft.invitationCode.trim().toLowerCase() ||
@@ -225,7 +273,39 @@ export function KioskApp() {
     navigate('/kiosk/confirmation');
   };
 
-  const handleCompleteNewRegistration = () => {
+  const handleCompleteNewRegistration = async () => {
+    try {
+      const apiRes = await ayoApi.kioskRegister({
+        siteId: currentSite.id,
+        firstName: draft.firstName,
+        lastName: draft.lastName,
+        email: draft.email,
+        phoneCountryCode: draft.phoneCountryCode,
+        phone: draft.phone,
+        organization: draft.organization,
+        hostEmployeeId: draft.hostEmployeeId,
+        purposeId: draft.purposeId,
+        complianceAccepted: draft.complianceAccepted,
+      });
+      setDraft((d) => ({
+        ...d,
+        resultStatus: apiRes.status as any,
+        resultCode: apiRes.visitCode,
+        resultMessage: apiRes.message,
+      }));
+      navigate('/kiosk/confirmation');
+      return;
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setDraft((d) => ({
+          ...d,
+          resultStatus: 'assistance',
+          resultMessage: err.message,
+        }));
+        navigate('/kiosk/confirmation');
+        return;
+      }
+    }
     const res = submitKioskRegistration({
       siteId: currentSite.id,
       firstName: draft.firstName,
