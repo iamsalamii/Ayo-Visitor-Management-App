@@ -6,3 +6,20 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# .NET / C# / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+
+# Runtime keys, certificates & backups
+App_Data/
+dpkeys/
+*.pfx
+*.p12
+*.key
+*.pem
+*.dump
