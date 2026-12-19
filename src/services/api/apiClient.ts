@@ -49,6 +49,18 @@ async function refreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
+async function safeFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new ApiError(
+      'Service temporairement indisponible. Vérifiez votre connexion et réessayez.',
+      0,
+      'network_error'
+    );
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit & { skipAuth?: boolean } = {}
@@ -62,7 +74,7 @@ export async function apiRequest<T>(
     reqHeaders.set('Authorization', `Bearer ${inMemoryAccessToken}`);
   }
 
-  let res = await fetch(`${API_BASE_URL}${path}`, {
+  let res = await safeFetch(`${API_BASE_URL}${path}`, {
     ...rest,
     headers: reqHeaders,
     credentials: 'include',
@@ -72,7 +84,7 @@ export async function apiRequest<T>(
     const newToken = await refreshAccessToken();
     if (newToken) {
       reqHeaders.set('Authorization', `Bearer ${newToken}`);
-      res = await fetch(`${API_BASE_URL}${path}`, {
+      res = await safeFetch(`${API_BASE_URL}${path}`, {
         ...rest,
         headers: reqHeaders,
         credentials: 'include',
