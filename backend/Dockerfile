@@ -14,8 +14,9 @@ RUN dotnet publish src/Ayo.Api/Ayo.Api.csproj -c Release -o /app/publish --no-re
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 RUN useradd -m -u 10001 ayo
-USER ayo
 COPY --from=build /app/publish .
+RUN mkdir -p /app/App_Data/dpkeys && chown -R ayo:ayo /app/App_Data
+USER ayo
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Ayo.Api.dll"]
