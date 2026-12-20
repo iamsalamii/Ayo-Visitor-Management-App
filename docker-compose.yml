@@ -40,14 +40,20 @@ services:
       WebAuthn__Origins__1: ${WebAuthn__Origins__1:-}
       ReverseProxy__TrustForwardedHeaders: ${ReverseProxy__TrustForwardedHeaders:-true}
       OpenIddict__SigningCertPath: ${OpenIddict__SigningCertPath:-}
+      OpenIddict__SigningCertBase64: ${OpenIddict__SigningCertBase64:-}
       OpenIddict__SigningCertPassword: ${OpenIddict__SigningCertPassword:-}
       OpenIddict__EncryptionCertPath: ${OpenIddict__EncryptionCertPath:-}
+      OpenIddict__EncryptionCertBase64: ${OpenIddict__EncryptionCertBase64:-}
       OpenIddict__EncryptionCertPassword: ${OpenIddict__EncryptionCertPassword:-}
       DataProtection__CertificatePath: ${DataProtection__CertificatePath:-}
+      DataProtection__CertificateBase64: ${DataProtection__CertificateBase64:-}
       DataProtection__CertificatePassword: ${DataProtection__CertificatePassword:-}
       DataProtection__KeysPath: ${DataProtection__KeysPath:-/app/App_Data/dpkeys}
+    volumes:
+      - ayo_dpkeys:/app/App_Data/dpkeys
     expose:
       - "8080"
 
 volumes:
   ayo_pgdata:
+  ayo_dpkeys:

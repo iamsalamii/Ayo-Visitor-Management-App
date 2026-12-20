@@ -54,12 +54,24 @@ var dpBuilder = builder.Services.AddDataProtection()
     .SetApplicationName("Ayo.UnifiedIam")
     .PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath));
 
-var dpCertPath = builder.Configuration["DataProtection:CertificatePath"];
-var dpCertPassword = builder.Configuration["DataProtection:CertificatePassword"];
-var useDpapi = builder.Configuration.GetValue<bool>("DataProtection:UseWindowsDpapi");
-if (!string.IsNullOrWhiteSpace(dpCertPath))
+static X509Certificate2? LoadCertificate(IConfiguration config, string pathKey, string base64Key, string passwordKey)
 {
-    var dpCert = X509CertificateLoader.LoadPkcs12FromFile(dpCertPath, dpCertPassword);
+    var path = config[pathKey];
+    var password = config[passwordKey];
+    if (!string.IsNullOrWhiteSpace(path))
+        return X509CertificateLoader.LoadPkcs12FromFile(path, password);
+
+    var base64 = config[base64Key];
+    if (!string.IsNullOrWhiteSpace(base64))
+        return X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(base64.Trim()), password);
+
+    return null;
+}
+
+var dpCert = LoadCertificate(builder.Configuration, "DataProtection:CertificatePath", "DataProtection:CertificateBase64", "DataProtection:CertificatePassword");
+var useDpapi = builder.Configuration.GetValue<bool>("DataProtection:UseWindowsDpapi");
+if (dpCert is not null)
+{
     dpBuilder.ProtectKeysWithCertificate(dpCert);
 }
 else if (useDpapi && OperatingSystem.IsWindows())
@@ -138,25 +150,21 @@ builder.Services.AddOpenIddict()
 
         options.RegisterScopes("openid", "profile", "email", "roles", "ayo.api");
 
-        var signingCertPath = builder.Configuration["OpenIddict:SigningCertPath"];
-        var signingCertPassword = builder.Configuration["OpenIddict:SigningCertPassword"];
-        var encryptionCertPath = builder.Configuration["OpenIddict:EncryptionCertPath"];
-        var encryptionCertPassword = builder.Configuration["OpenIddict:EncryptionCertPassword"];
+        var signingCert = LoadCertificate(builder.Configuration, "OpenIddict:SigningCertPath", "OpenIddict:SigningCertBase64", "OpenIddict:SigningCertPassword");
+        var encryptionCert = LoadCertificate(builder.Configuration, "OpenIddict:EncryptionCertPath", "OpenIddict:EncryptionCertBase64", "OpenIddict:EncryptionCertPassword");
 
-        if (!string.IsNullOrWhiteSpace(signingCertPath) && !string.IsNullOrWhiteSpace(encryptionCertPath))
+        if (signingCert is not null && encryptionCert is not null)
         {
-            options.AddSigningCertificate(X509CertificateLoader.LoadPkcs12FromFile(signingCertPath, signingCertPassword));
-            options.AddEncryptionCertificate(X509CertificateLoader.LoadPkcs12FromFile(encryptionCertPath, encryptionCertPassword));
+            options.AddSigningCertificate(signingCert);
+            options.AddEncryptionCertificate(encryptionCert);
 
-            var prevSigningCertPath = builder.Configuration["OpenIddict:PreviousSigningCertPath"];
-            var prevSigningCertPassword = builder.Configuration["OpenIddict:PreviousSigningCertPassword"];
-            if (!string.IsNullOrWhiteSpace(prevSigningCertPath))
-                options.AddSigningCertificate(X509CertificateLoader.LoadPkcs12FromFile(prevSigningCertPath, prevSigningCertPassword));
+            var prevSigningCert = LoadCertificate(builder.Configuration, "OpenIddict:PreviousSigningCertPath", "OpenIddict:PreviousSigningCertBase64", "OpenIddict:PreviousSigningCertPassword");
+            if (prevSigningCert is not null)
+                options.AddSigningCertificate(prevSigningCert);
 
-            var prevEncryptionCertPath = builder.Configuration["OpenIddict:PreviousEncryptionCertPath"];
-            var prevEncryptionCertPassword = builder.Configuration["OpenIddict:PreviousEncryptionCertPassword"];
-            if (!string.IsNullOrWhiteSpace(prevEncryptionCertPath))
-                options.AddEncryptionCertificate(X509CertificateLoader.LoadPkcs12FromFile(prevEncryptionCertPath, prevEncryptionCertPassword));
+            var prevEncryptionCert = LoadCertificate(builder.Configuration, "OpenIddict:PreviousEncryptionCertPath", "OpenIddict:PreviousEncryptionCertBase64", "OpenIddict:PreviousEncryptionCertPassword");
+            if (prevEncryptionCert is not null)
+                options.AddEncryptionCertificate(prevEncryptionCert);
         }
         else if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
         {
