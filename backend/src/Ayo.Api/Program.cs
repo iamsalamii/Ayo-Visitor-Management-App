@@ -94,13 +94,26 @@ builder.Services.AddScoped<WebAuthnService>();
 builder.Services.AddScoped<IamAppsAndGovernanceService>();
 builder.Services.AddScoped<IamProvisioningAndPhysicalService>();
 
-var allowedOriginsForFido = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173"];
+static string[] ResolveOrigins(IConfiguration config, string sectionKey, string envVarName, string[] fallback)
+{
+    var fromSection = config.GetSection(sectionKey).Get<string[]>() ?? [];
+    var fromEnv = (Environment.GetEnvironmentVariable(envVarName) ?? "")
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var merged = fromSection.Concat(fromEnv).Where(o => !string.IsNullOrWhiteSpace(o)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    return merged.Length > 0 ? merged : fallback;
+}
+
+var allowedOriginsForFido = ResolveOrigins(
+    builder.Configuration,
+    "WebAuthn:Origins",
+    "WEBAUTHN_ORIGINS",
+    ResolveOrigins(builder.Configuration, "Cors:AllowedOrigins", "CORS_ALLOWED_ORIGINS", ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173"]));
 builder.Services.AddFido2(options =>
 {
-    options.RPID = builder.Configuration["WebAuthn:ServerDomain"] ?? "localhost";
+    var rpid = builder.Configuration["WebAuthn:ServerDomain"];
+    options.RPID = string.IsNullOrWhiteSpace(rpid) ? "localhost" : rpid;
     options.RPName = builder.Configuration["WebAuthn:ServerName"] ?? "AYO Unified IAM";
-    options.Origins = new HashSet<string>(builder.Configuration.GetSection("WebAuthn:Origins").Get<string[]>() ?? allowedOriginsForFido);
+    options.Origins = new HashSet<string>(allowedOriginsForFido);
     options.TimestampDriftTolerance = 300000;
 });
 
@@ -210,8 +223,11 @@ builder.Services.AddRateLimiter(options =>
 });
 
 // Restrictive CORS
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? ["http://localhost:3000", "http://127.0.0.1:3000"];
+var allowedOrigins = ResolveOrigins(
+    builder.Configuration,
+    "Cors:AllowedOrigins",
+    "CORS_ALLOWED_ORIGINS",
+    ["http://localhost:3000", "http://127.0.0.1:3000"]);
 
 builder.Services.AddCors(options =>
 {
