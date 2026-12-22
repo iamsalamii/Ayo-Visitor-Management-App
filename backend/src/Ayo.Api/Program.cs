@@ -64,11 +64,18 @@ static X509Certificate2? LoadCertificate(IConfiguration config, string pathKey, 
     var base64 = config[base64Key];
     if (!string.IsNullOrWhiteSpace(base64))
     {
-        var cleaned = new string(base64.Where(c => !char.IsWhiteSpace(c)).ToArray());
+        var cleaned = new string(base64.Where(c => !char.IsWhiteSpace(c)).ToArray()).Trim('"', '\'');
         var eqIdx = cleaned.IndexOf('=');
         if (eqIdx > 0 && eqIdx < 64 && eqIdx < cleaned.Length - 2)
             cleaned = cleaned[(eqIdx + 1)..];
-        return X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(cleaned), password);
+        try
+        {
+            return X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(cleaned), password);
+        }
+        catch (FormatException ex)
+        {
+            throw new FormatException($"Invalid Base64 in '{base64Key}' (length={cleaned.Length}, mod4={cleaned.Length % 4}). Re-copy the full value without quotes or truncation.", ex);
+        }
     }
 
     return null;
