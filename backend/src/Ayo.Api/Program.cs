@@ -63,7 +63,13 @@ static X509Certificate2? LoadCertificate(IConfiguration config, string pathKey, 
 
     var base64 = config[base64Key];
     if (!string.IsNullOrWhiteSpace(base64))
-        return X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(base64.Trim()), password);
+    {
+        var cleaned = new string(base64.Where(c => !char.IsWhiteSpace(c)).ToArray());
+        var eqIdx = cleaned.IndexOf('=');
+        if (eqIdx > 0 && eqIdx < 64 && eqIdx < cleaned.Length - 2)
+            cleaned = cleaned[(eqIdx + 1)..];
+        return X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(cleaned), password);
+    }
 
     return null;
 }
