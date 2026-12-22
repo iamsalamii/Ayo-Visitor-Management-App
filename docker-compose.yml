@@ -23,32 +23,25 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-ayo_vms_dev};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
-      Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev-only-insecure-key-replace-in-prod-min-32-chars!}
-      Qr__HmacKey: ${QR_HMAC_KEY:-dev-only-qr-hmac-key-replace-in-prod-min-32-chars!}
-      AYO_AUTO_MIGRATE: ${AYO_AUTO_MIGRATE:-false}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-}
+      Qr__HmacKey: ${QR_HMAC_KEY:-}
+      AYO_AUTO_MIGRATE: ${AYO_AUTO_MIGRATE:-true}
       AYO_BOOTSTRAP_ADMIN_EMAIL: ${AYO_BOOTSTRAP_ADMIN_EMAIL:-}
       AYO_BOOTSTRAP_ADMIN_PASSWORD: ${AYO_BOOTSTRAP_ADMIN_PASSWORD:-}
       AYO_BOOTSTRAP_ORG_NAME: ${AYO_BOOTSTRAP_ORG_NAME:-AYO Enterprise}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
-      Cors__AllowedOrigins__0: ${Cors__AllowedOrigins__0:-}
-      Cors__AllowedOrigins__1: ${Cors__AllowedOrigins__1:-}
-      WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-}
-      WebAuthn__ServerDomain: ${WebAuthn__ServerDomain:-}
-      WebAuthn__Origins__0: ${WebAuthn__Origins__0:-}
-      WebAuthn__Origins__1: ${WebAuthn__Origins__1:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://ayo-visitor-management-app-alpha.vercel.app,https://ayo-visitor-management-85mr0d6tu-iamsalamiis-projects.vercel.app}
+      WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-https://ayo-visitor-management-app-alpha.vercel.app,https://ayo-visitor-management-85mr0d6tu-iamsalamiis-projects.vercel.app}
+      WebAuthn__ServerDomain: ${WebAuthn__ServerDomain:-ayo-visitor-management-app-alpha.vercel.app}
       ReverseProxy__TrustForwardedHeaders: ${ReverseProxy__TrustForwardedHeaders:-true}
-      OpenIddict__SigningCertPath: ${OpenIddict__SigningCertPath:-}
       OpenIddict__SigningCertBase64: ${OpenIddict__SigningCertBase64:-}
       OpenIddict__SigningCertPassword: ${OpenIddict__SigningCertPassword:-}
-      OpenIddict__EncryptionCertPath: ${OpenIddict__EncryptionCertPath:-}
       OpenIddict__EncryptionCertBase64: ${OpenIddict__EncryptionCertBase64:-}
       OpenIddict__EncryptionCertPassword: ${OpenIddict__EncryptionCertPassword:-}
-      DataProtection__CertificatePath: ${DataProtection__CertificatePath:-}
       DataProtection__CertificateBase64: ${DataProtection__CertificateBase64:-}
       DataProtection__CertificatePassword: ${DataProtection__CertificatePassword:-}
-      DataProtection__KeysPath: ${DataProtection__KeysPath:-/app/App_Data/dpkeys}
+      DataProtection__KeysPath: /app/App_Data/dpkeys
     volumes:
       - ayo_dpkeys:/app/App_Data/dpkeys
     expose:
